@@ -22,6 +22,6 @@ These run in the application, not in the engine. A page with graphics but no tex
 
 ## Known limitations
 
-- Vector graphics, charts drawn as paths, and Office shapes are not rasterized. The engine does not render pages. Text inside Office shapes and the data of PowerPoint charts are extracted; text in SmartArt is not.
+- Vector graphics, charts drawn as paths, and Office shapes are not rasterized. The engine does not render pages. Text inside Office shapes and the data of PowerPoint charts are extracted; text in SmartArt and comments are not.
 - WMF and EMF images are passed on as they are; browsers and vision models usually cannot read them.
 - A full-page image behind text (a scan with a text layer) comes before the text of its page.

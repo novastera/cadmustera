@@ -13,6 +13,7 @@ from openpyxl import Workbook
 from PIL import Image
 from docx import Document
 from docx.oxml import OxmlElement
+from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml.ns import qn
 from docx.shared import Inches
 from pptx import Presentation
@@ -133,8 +134,11 @@ def encrypted_pdf():
     c.save()
 
 
+SCRIPTS = "\u4e2d\u6587 \u65e5\u672c\u8a9e\u30ab\u30ca \ud55c\uad6d\uc5b4 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u0939\u093f\u0928\u094d\u0926\u0940 \u0e44\u0e17\u0e22"
+
+
 def edge_docx():
-    """Tracked changes, merged cells, an image in a cell, right-to-left text, header."""
+    """Tracked changes, merged cells, an image in a cell, many scripts, code, header."""
     d = Document()
     d.sections[0].header.paragraphs[0].text = "Running header"
     p = d.add_paragraph("The price is ")
@@ -151,6 +155,10 @@ def edge_docx():
     d.add_paragraph("one", style="List Number")
     d.add_paragraph("two", style="List Number")
     d.add_paragraph("\u05de\u05d7\u05d9\u05e8 12 USD")
+    d.add_paragraph(SCRIPTS)
+    d.styles.add_style("Source Code", WD_STYLE_TYPE.PARAGRAPH)  # as pandoc names it
+    for line in ("if a < b:", "", "    swap(a, b)"):
+        d.add_paragraph(line, style="Source Code")
     t = d.add_table(rows=3, cols=3)
     t.cell(0, 0).merge(t.cell(0, 1)).text = "wide"
     t.cell(1, 0).merge(t.cell(2, 0)).text = "tall"
@@ -177,7 +185,7 @@ def edge_xlsx():
 
 
 def edge_pptx():
-    """Title, nested bullets, table, picture, speaker notes, an empty slide."""
+    """Title, nested bullets, table, picture, speaker notes, an empty slide, an empty box."""
     prs = Presentation()
     s = prs.slides.add_slide(prs.slide_layouts[1])
     s.shapes.title.text = "Plan"
@@ -194,6 +202,8 @@ def edge_pptx():
     for r, row in enumerate([("k", "v"), ("x", "1")]):
         for col, v in enumerate(row):
             t.cell(r, col).text = v
+    s = prs.slides.add_slide(prs.slide_layouts[1])  # its text box stays empty
+    s.shapes.title.text = SCRIPTS
     prs.save(OUT / "edge.pptx")
 
 

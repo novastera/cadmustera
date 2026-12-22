@@ -78,7 +78,10 @@ impl ParserAdapter for UndocAdapter {
             source_filename: options.filename.clone(),
             ..DocumentMetadata::new(&input, format, ENGINE, total as u32)
         };
-        drop(input);
+        let prompts = match parsed.format {
+            undoc::FormatType::Pptx => template_prompts(input.into_owned()),
+            _ => HashSet::new(),
+        };
         let doc_id = meta.document_id.clone();
         sink.event(DocumentEvent::Started(meta))?;
 
@@ -114,8 +117,18 @@ impl ParserAdapter for UndocAdapter {
             for p in section.header.iter().flatten() {
                 run.text(ElementKind::Header, plain_text(p))?;
             }
+            // Lines of a listing, which Word keeps as one paragraph each.
+            let mut code: Vec<String> = Vec::new();
             for block in &section.content {
                 match block {
+                    undoc::Block::Paragraph(p) if p.code_block && p.images.is_empty() => {
+                        code.push(plain_text(p));
+                        continue;
+                    }
+                    _ => run.code(&mut code)?,
+                }
+                match block {
+                    undoc::Block::Paragraph(p) if prompts.contains(&letters(&plain_text(p))) => {}
                     undoc::Block::Paragraph(p) => run.paragraph(p)?,
                     undoc::Block::Table(table) if options.extract_tables => run.table(table)?,
                     undoc::Block::Image {
@@ -130,6 +143,7 @@ impl ParserAdapter for UndocAdapter {
                     _ => {}
                 }
             }
+            run.code(&mut code)?;
             let notes = section.notes.as_deref().unwrap_or_default();
             run.text(ElementKind::SpeakerNotes, joined(notes))?;
             for p in section.footer.iter().flatten() {
@@ -174,6 +188,57 @@ fn plain_text(p: &undoc::Paragraph) -> String {
     }
     text.truncate(text.trim_end().len());
     text
+}
+
+/// Prompts of slide templates, such as "Click to edit Master text styles", as `letters`.
+/// `undoc` fills boxes with them that a slide leaves empty; PowerPoint does not show them.
+/// Leaves out what a slide says itself, so that no text of the document is lost.
+fn template_prompts(input: Vec<u8>) -> HashSet<String> {
+    let Ok(zip) = undoc::OoxmlContainer::from_bytes(input) else {
+        return HashSet::new();
+    };
+    let texts = |dir: &str| -> HashSet<String> {
+        let parts = zip.list_files_with_prefix(dir).into_iter();
+        parts
+            .filter(|name| name.ends_with(".xml"))
+            .filter_map(|name| zip.read_xml(&name).ok())
+            .flat_map(|xml| drawing_paragraphs(&xml))
+            .collect()
+    };
+    let mut prompts = texts("ppt/slideLayouts/");
+    prompts.extend(texts("ppt/slideMasters/"));
+    prompts.remove("");
+    if !prompts.is_empty() {
+        let own = texts("ppt/slides/");
+        prompts.retain(|p| !own.contains(p));
+    }
+    prompts
+}
+
+/// `letters` of each paragraph in a slide's XML.
+fn drawing_paragraphs(xml: &str) -> Vec<String> {
+    let paragraph = |xml: &str| -> String {
+        let runs = xml.split("<a:t").skip(1).filter_map(|rest| {
+            // Not `<a:tbl>` and the like, nor the empty `<a:t/>`.
+            let (tag, text) = rest.split_once('>')?;
+            let is_text = tag.is_empty() || tag.starts_with(' ') && !tag.ends_with('/');
+            is_text.then(|| text.split("</a:t>").next()).flatten()
+        });
+        runs.flat_map(|text| {
+            // What follows an `&` up to its `;` is the name of a character.
+            text.split('&').enumerate().map(|(i, part)| match i {
+                0 => letters(part),
+                _ => letters(part.split_once(';').map_or(part, |(_, rest)| rest)),
+            })
+        })
+        .collect()
+    };
+    xml.split("</a:p>").map(paragraph).collect()
+}
+
+/// Letters and digits only, to compare texts that differ in spaces and escapes.
+fn letters(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 fn joined(paragraphs: &[undoc::Paragraph]) -> String {
@@ -244,6 +309,11 @@ impl Run<'_> {
             return Ok(());
         }
         self.element(kind, text)
+    }
+
+    fn code(&mut self, lines: &mut Vec<String>) -> Result<(), EngineError> {
+        let text = std::mem::take(lines).join("\n");
+        self.text(ElementKind::CodeBlock, text.trim_end().to_owned())
     }
 
     fn paragraph(&mut self, p: &undoc::Paragraph) -> Result<(), EngineError> {

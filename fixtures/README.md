@@ -8,9 +8,9 @@ Used by `crates/cadmustera/tests/extraction.rs`, which compares most of them wit
 |---|---|
 | `images.docx`, `images.pdf` | the same image placed twice, a table |
 | `layout.pdf` | two staggered columns, hyphenation, list, ruled table, code, rotated text, running lines, a page without text |
-| `edge.docx` | tracked changes, style-based lists, right-to-left text, merged cells, an image in a cell |
+| `edge.docx` | tracked changes, style-based lists, eight scripts besides Latin and Hebrew, code, merged cells, an image in a cell |
 | `edge.xlsx` | two sheets, non-Latin names, merged cells, a date, `\|` in text |
-| `edge.pptx` | nested bullets, speaker notes, table, picture, an empty slide |
+| `edge.pptx` | nested bullets, speaker notes, table, picture, the same scripts, an empty slide, an empty text box |
 | `encrypted.pdf` | needs a password |
 
 `python fixtures/generate.py big` writes `corpus/big.pdf` (2000 pages, 45 MB) for memory and speed checks.

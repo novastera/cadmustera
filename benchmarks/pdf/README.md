@@ -16,7 +16,8 @@ Measured on 2026-12-22 with `unpdf` 0.59.0 on Windows 11, default `ExtractionOpt
 
 Weak spots:
 
-- Tables without lines in two-column pages (0.21), and Arabic and Hebrew tables and columns.
+- Tables without lines in two-column pages (0.21).
+- Arabic and Hebrew: reading order 0.77, tables 0.32 and 0.18. 81% of the Arabic words are found; in Hebrew, Chinese, Japanese, and Korean nearly all are.
 - Words that a PDF stores in logical right-to-left order can come out reversed.
 - Bullets stored as code 0x7F, as ReportLab does, are lost, and the list items run together.
 
