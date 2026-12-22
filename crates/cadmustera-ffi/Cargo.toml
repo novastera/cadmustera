@@ -1,0 +1,20 @@
+[package]
+name = "cadmustera-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "C ABI for Cadmustera, used by @novastera-oss/rn-cadmustera on Android and iOS"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+cadmustera.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

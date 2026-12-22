@@ -1,0 +1,61 @@
+# Architecture
+
+Cadmustera is one Rust crate, `cadmustera`, plus two thin binding crates that are not published to crates.io.
+
+```text
+crates/cadmustera          the library (published to crates.io)
+  ast        canonical document AST and Markdown output
+  assets     asset payloads, content-hash ids, in-memory and on-disk stores
+  events     DocumentEvent, EventSink, DocumentBuilder, CancellationToken
+  engine     DocumentEngine, ParserAdapter, ExtractionOptions, ResourceLimits
+  pdf        PDF parser (unpdf)                         feature "pdf"    (default)
+  layout     positioned text -> lines, and which text each line is part of
+  png        image samples -> PNG, without converting them
+  office     Office parser (undoc)                      feature "office" (default)
+  bin/cadmustera   CLI                                  feature "cli"
+crates/cadmustera-wasm     -> npm @novastera-oss/wasm-cadmustera
+crates/cadmustera-ffi      -> C ABI for npm @novastera-oss/rn-cadmustera (Android/iOS)
+```
+
+## Responsibilities
+
+The engine decides how to read a file: it detects the format (magic bytes first, then the filename), picks a parser, enforces `ResourceLimits`, and emits events. Everything after that belongs to the application:
+
+- **Engine:** extraction, the canonical AST, image bytes, and conversion to Markdown or JSON.
+- **Application:** chunking, embeddings, OCR, vision models, and storage. It receives events through an `EventSink`, or the finished `NormalizedDocument`. OCR and VLM results can be attached as `DerivedAnnotation`s so their provenance is preserved.
+
+Custom parsers implement `ParserAdapter` and are registered with `DocumentEngine::with_parser`. A custom parser takes priority over the built-in ones.
+
+## How a PDF page is read
+
+A PDF holds positioned text, not paragraphs. `unpdf` makes paragraphs, headings, lists, and tables of it, in reading order. ([How accurate it is](../benchmarks/pdf/README.md).) It doesn't say where they are, and leaves a few things out, so the `pdf` module adds:
+
+1. **Positions.** `unpdf`'s lower-level text runs do have coordinates. `layout` groups them into lines and finds the paragraph or table each line became part of. This gives the `bbox` of elements, and all of what follows.
+2. **Running headers and footers**: lines at the page edges that neighbouring pages repeat. The parser reads two pages ahead for this, and keeps no more than five pages.
+3. **Code** in fonts that don't declare themselves monospaced, as in PDFs from Word and LaTeX. It takes characters of equal width and the signs of a program, because books also set titles in such fonts.
+4. **Images** at the place they are drawn. Most are wrapped as they are, as JPEG or PNG; `unpdf` converts the rest (fax codecs, JBIG2, CMYK).
+5. **A limit for forms.** Forms that draw other forms can turn 2 KB into billions of commands. Such a page is skipped with the warning `pdf_page_error`.
+
+## Adding a format
+
+Implement `ParserAdapter`: `capabilities()` names the formats, `parse()` emits `DocumentEvent`s in the documented order. Extensions without a built-in parser arrive as `DocumentFormat::Other("epub")`. Return `EngineError` for unreadable files, emit `Warning` for parts that were skipped, and respect `ExtractionOptions::limits`.
+
+## Parser rules
+
+- Parser library types (`unpdf`, `undoc`) never leave the `pdf` and `office` modules.
+- A panic inside a parser becomes `EngineError::ParseError` on native and mobile. `wasm32` aborts on panic, so there the Web Worker must be recreated.
+- Every parser must build for `wasm32-unknown-unknown` and Android/iOS. Keeping the parsers portable is the main reason the WASM target exists.
+
+## CPU cores
+
+One extraction uses one core by default. `ExtractionOptions::threads` allows more: a number is the most cores it keeps busy, 0 means all. The output is the same, and events still arrive on the calling thread. Only PDF pages are read in parallel, while positions and images are still read one page after the other, so more than about 4 threads gain little ([measurements](../benchmarks/pdf/README.md)).
+
+- **Server:** put documents in a queue whose number of workers times `threads` is at most the number of cores. For many documents, more workers with 1 thread each finish more per hour than fewer workers with several. Raise `threads` when one large document must be ready sooner. The memory of all workers adds up, so it can be the lower limit.
+- **Mobile:** `threads` in the options of the React Native package. Leave cores to the app: 2, or the count the app already uses for other heavy work, is a better choice than 0.
+- **Browser:** WebAssembly always uses one core, and the option has no effect. For several documents, start several Web Workers, at most `navigator.hardwareConcurrency - 1`, each with its own WASM instance and memory. Threads inside one instance would need a nightly Rust compiler and a cross-origin isolated page.
+
+## Asset storage per platform
+
+- **Native / CLI:** `extract_to_dir` (CLI: `export`) writes `images/<sha256>.<ext>` next to `document.md` and `document.json`, with relative links. To write images only, set `ExtractionOptions::temp_dir`, or `--assets-dir` on the CLI; `AssetMetadata.storage_uri` then holds the `file://` URI.
+- **React Native:** `extractToDirectory` does the same and returns only a summary, so large documents never cross the bridge. `extractDocument` returns the whole AST, with images written to `tempDir`; without `tempDir`, asset extraction is off, and requesting it is an error.
+- **Browser:** `extract_document` returns an `Extraction` handle. Read bytes with `asset_bytes(id)`, move them to OPFS or IndexedDB from the worker, then call `free()`. Alternatively, `extract_stream` delivers bytes as they are parsed.

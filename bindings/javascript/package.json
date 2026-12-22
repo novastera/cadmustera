@@ -1,0 +1,11 @@
+{
+  "name": "@novastera-oss/wasm-cadmustera",
+  "version": "0.1.0",
+  "description": "Cadmustera document extraction for the browser (WebAssembly, Web Worker)",
+  "license": "Apache-2.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build:wasm": "wasm-pack build ../../crates/cadmustera-wasm --target web --profile dist --out-dir ../../bindings/javascript/pkg"
+  }
+}

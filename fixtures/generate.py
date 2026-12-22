@@ -1,0 +1,220 @@
+"""Regenerates the small synthetic fixtures used by the integration tests.
+
+Requires: python-docx, python-pptx, openpyxl, Pillow, reportlab.  From the repo root:
+    python fixtures/generate.py
+    python fixtures/generate.py big     # corpus/big.pdf: 2000 pages, not committed
+"""
+import io
+import sys
+from datetime import date
+from pathlib import Path
+
+from openpyxl import Workbook
+from PIL import Image
+from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Inches
+from pptx import Presentation
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+
+OUT = Path(__file__).parent
+
+
+def png(color, size=(64, 48)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, color).save(buf, "PNG")
+    return buf.getvalue()
+
+
+RED = png((220, 30, 30))
+BLUE = png((30, 30, 220), (32, 32))
+
+
+def docx():
+    d = Document()
+    d.core_properties.title = "Fixture Report"
+    d.add_heading("Introduction", level=1)
+    d.add_paragraph("Text before the red figure.")
+    d.add_picture(io.BytesIO(RED), width=Inches(1))
+    d.add_paragraph("Text after the red figure.")
+    d.add_heading("Data", level=1)
+    t = d.add_table(rows=2, cols=2)
+    for r, row in enumerate([("Name", "Value"), ("alpha", "1")]):
+        for c, v in enumerate(row):
+            t.cell(r, c).text = v
+    d.add_paragraph("The red figure again, then a blue one.")
+    d.add_picture(io.BytesIO(RED), width=Inches(1))
+    d.add_picture(io.BytesIO(BLUE), width=Inches(0.5))
+    d.save(OUT / "images.docx")
+
+
+def pdf():
+    c = canvas.Canvas(str(OUT / "images.pdf"), pagesize=A4)
+    c.setTitle("Fixture Report")
+    w, h = A4
+    c.setFont("Helvetica-Bold", 18)
+    c.drawString(72, h - 72, "Introduction")
+    c.setFont("Helvetica", 11)
+    c.drawString(72, h - 100, "Text above the red figure.")
+    c.drawImage(ImageReader(io.BytesIO(RED)), 72, h - 220, 96, 72)
+    c.drawString(72, h - 240, "Caption: red figure.")
+    c.drawString(72, 100, "Footer text far below the figure.")
+    c.showPage()
+    c.setFont("Helvetica", 11)
+    c.drawString(72, h - 72, "Second page reuses the red figure.")
+    c.drawImage(ImageReader(io.BytesIO(RED)), 72, h - 200, 96, 72)
+    c.save()
+
+
+LEFT = """The left column comes first and its text is con-
+tinued on the next line without the hyphen. It
+has a second sentence that fills the third line
+and it ends here."""
+RIGHT = """The right column is read after the left one,
+although its lines are staggered against those
+of the left column and would mix with them if
+the page were read line by line."""
+
+
+def lines(c, x, y, text, leading=12):
+    for i, line in enumerate(text.splitlines()):
+        c.drawString(x, y - i * leading, line)
+
+
+def layout_pdf():
+    """Running lines, two columns, list, code, ruled table, rotated text, a scan."""
+    c = canvas.Canvas(str(OUT / "layout.pdf"), pagesize=A4)
+    w, h = A4
+
+    def page(n):
+        c.setFont("Helvetica", 9)
+        c.drawString(72, h - 40, "Annual Layout Report")
+        c.drawRightString(w - 72, 30, f"Page {n}")
+
+    page(1)
+    c.setFont("Helvetica-Bold", 18)
+    c.drawString(72, h - 100, "Two Columns")
+    c.setFont("Helvetica", 10)
+    lines(c, 72, h - 130, LEFT)
+    lines(c, 320, h - 135, RIGHT)
+    c.drawString(72, h - 220, "\u2022 first item")
+    c.drawString(72, h - 234, "\u2022 second item")
+    c.showPage()
+
+    page(2)
+    c.setFont("Helvetica", 10)
+    c.drawString(72, h - 100, "A table with ruled lines:")
+    for r, row in enumerate([("Name", "Unit", "Price"), ("Bolt", "box", "4.50"), ("Nut", "box", "3.20"), ("Washer", "bag", "1.10")]):
+        for col, v in enumerate(row):
+            c.drawString(80 + col * 100, h - 134 - r * 20, v)
+    c.grid([72, 172, 272, 372], [h - 120 - r * 20 for r in range(5)])
+    c.drawString(72, h - 230, "Some code:")
+    c.setFont("Courier", 10)
+    lines(c, 72, h - 250, "for item in list:\n    print(item)")
+    c.saveState()
+    c.translate(w - 40, h / 2)
+    c.rotate(90)
+    c.setFont("Helvetica", 10)
+    c.drawString(0, 0, "Text along the margin")
+    c.restoreState()
+    c.showPage()
+
+    c.drawImage(ImageReader(io.BytesIO(BLUE)), 0, 0, w, h)  # a page without text
+    c.showPage()
+    c.save()
+
+
+def encrypted_pdf():
+    c = canvas.Canvas(str(OUT / "encrypted.pdf"), encrypt="secret")
+    c.drawString(72, 700, "Needs a password")
+    c.save()
+
+
+def edge_docx():
+    """Tracked changes, merged cells, an image in a cell, right-to-left text, header."""
+    d = Document()
+    d.sections[0].header.paragraphs[0].text = "Running header"
+    p = d.add_paragraph("The price is ")
+    for tag, text_tag, text in (("w:del", "w:delText", "10"), ("w:ins", "w:t", "12")):
+        change = OxmlElement(tag)
+        change.set(qn("w:id"), "1")
+        change.set(qn("w:author"), "a")
+        r, t = OxmlElement("w:r"), OxmlElement(text_tag)
+        t.text = text
+        r.append(t)
+        change.append(r)
+        p._p.append(change)
+    p.add_run(" euros.")
+    d.add_paragraph("one", style="List Number")
+    d.add_paragraph("two", style="List Number")
+    d.add_paragraph("\u05de\u05d7\u05d9\u05e8 12 USD")
+    t = d.add_table(rows=3, cols=3)
+    t.cell(0, 0).merge(t.cell(0, 1)).text = "wide"
+    t.cell(1, 0).merge(t.cell(2, 0)).text = "tall"
+    t.cell(0, 2).text = "a|b"
+    t.cell(2, 2).text = "end"
+    t.cell(1, 1).paragraphs[0].add_run().add_picture(io.BytesIO(RED), width=Inches(0.5))
+    d.save(OUT / "edge.docx")
+
+
+def edge_xlsx():
+    """Two sheets, a gap, a merged cell, text that looks like Markdown, a date."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Prix \u20ac"
+    ws.append(["Item", "Qty", "Note"])
+    ws.append(["Bolt", 3, "a|b"])
+    ws.append([])
+    ws.append(["Total", 3.5, date(2024, 2, 29)])
+    ws2 = wb.create_sheet("\u6570\u636e")
+    ws2["B2"] = "merged"
+    ws2.merge_cells("B2:C3")
+    ws2["D3"] = "corner"
+    wb.save(OUT / "edge.xlsx")
+
+
+def edge_pptx():
+    """Title, nested bullets, table, picture, speaker notes, an empty slide."""
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[1])
+    s.shapes.title.text = "Plan"
+    tf = s.placeholders[1].text_frame
+    tf.text = "outer"
+    p = tf.add_paragraph()
+    p.text, p.level = "inner", 1
+    s.notes_slide.notes_text_frame.text = "Say hello first."
+    s.shapes.add_picture(io.BytesIO(BLUE), 0, 0)
+    prs.slides.add_slide(prs.slide_layouts[6])
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Numbers"
+    t = s.shapes.add_table(2, 2, 0, 0, 3000000, 1000000).table
+    for r, row in enumerate([("k", "v"), ("x", "1")]):
+        for col, v in enumerate(row):
+            t.cell(r, col).text = v
+    prs.save(OUT / "edge.pptx")
+
+
+def big_pdf():
+    (OUT / "corpus").mkdir(exist_ok=True)
+    c = canvas.Canvas(str(OUT / "corpus/big.pdf"), pagesize=A4)
+    for n in range(1, 2001):
+        c.setFont("Helvetica", 9)
+        c.drawString(72, 30, f"Page {n}")
+        for i in range(55):
+            c.drawString(72, 780 - i * 13, f"Page {n}, line {i}: the quick brown fox jumps over the lazy dog {n * i}.")
+        if n % 20 == 0:
+            noise = Image.effect_noise((600, 400), 60 + n % 50).convert("RGB")
+            c.drawImage(ImageReader(noise), 72, 60, 200, 100)
+        c.showPage()
+    c.save()
+
+
+if __name__ == "__main__":
+    if "big" in sys.argv:
+        big_pdf()
+    else:
+        for make in (docx, pdf, layout_pdf, encrypted_pdf, edge_docx, edge_xlsx, edge_pptx):
+            make()

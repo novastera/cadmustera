@@ -1,0 +1,16 @@
+{
+  "name": "@novastera-oss/rn-cadmustera",
+  "version": "0.1.0",
+  "description": "Cadmustera document extraction for React Native (TurboModule)",
+  "license": "Apache-2.0",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "codegenConfig": {
+    "name": "RNDocumentEngineSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.cadmustera.documentengine"
+    }
+  }
+}
