@@ -1,16 +1,79 @@
 {
   "name": "@novastera-oss/rn-cadmustera",
   "version": "0.1.0",
-  "description": "Cadmustera document extraction for React Native (TurboModule)",
+  "description": "Cadmustera document extraction for React Native and Expo (TurboModule): PDF and Office files to Markdown and a structured AST, on the device. Provided by Novastera, as part of its open-source ecosystem.",
   "license": "Apache-2.0",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
+  "author": "Novastera (https://novastera.com)",
+  "homepage": "https://novastera.com/resources",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/novastera/cadmustera.git",
+    "directory": "bindings/react-native"
+  },
+  "keywords": ["react-native", "expo", "turbo-module", "ios", "android", "document", "pdf", "docx", "office", "markdown", "novastera"],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "main": "./lib/module/index.js",
+  "types": "./lib/typescript/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/typescript/src/index.d.ts",
+      "default": "./lib/module/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "lib",
+    "android",
+    "ios",
+    "*.podspec",
+    "react-native.config.js",
+    "!android/build",
+    "!android/.cxx",
+    "!**/.*"
+  ],
+  "workspaces": ["example"],
+  "scripts": {
+    "build": "bob build",
+    "build:android": "scripts/build-android.sh",
+    "build:ios": "scripts/build-ios.sh",
+    "typecheck": "tsc",
+    "prepack": "node scripts/check-binaries.js && bob build",
+    "test:e2e": "e2e run",
+    "test:e2e:ios": "e2e run --target ios",
+    "test:e2e:android": "e2e run --target android"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": "*"
+  },
+  "devDependencies": {
+    "@e2e-dev/mobile": "^0.13.1",
+    "@types/node": "^24.19.2",
+    "@types/react": "~19.3.0",
+    "e2e": "^0.26.1",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-builder-bob": "^0.44.2",
+    "typescript": "~6.0.3"
+  },
+  "react-native-builder-bob": {
+    "source": "src",
+    "output": "lib",
+    "targets": [
+      ["module", { "esm": true }],
+      ["typescript", { "project": "tsconfig.build.json" }]
+    ]
+  },
   "codegenConfig": {
-    "name": "RNDocumentEngineSpec",
+    "name": "RnCadmusteraSpec",
     "type": "modules",
     "jsSrcsDir": "src",
     "android": {
-      "javaPackageName": "com.cadmustera.documentengine"
+      "javaPackageName": "com.novastera.rncadmustera"
     }
   }
 }

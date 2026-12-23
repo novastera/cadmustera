@@ -14,7 +14,7 @@ Cadmustera extracts and converts. **Chunking, embeddings, OCR, and vision models
 |---|---|---|
 | Rust library + CLI | [`cadmustera`](https://crates.io/crates/cadmustera) on crates.io | `crates/cadmustera` |
 | Browser (Web Worker) | `@novastera-oss/wasm-cadmustera` on npm | `crates/cadmustera-wasm`, `bindings/javascript` |
-| React Native / Expo (native module not written yet) | `@novastera-oss/rn-cadmustera` on npm | `crates/cadmustera-ffi`, `bindings/react-native` |
+| React Native / Expo (iOS, Android) | `@novastera-oss/rn-cadmustera` on npm | `crates/cadmustera-ffi`, `bindings/react-native` |
 
 The same Rust parsers run on all three. Every parser must build for `wasm32-unknown-unknown` and for mobile targets, which keeps them free of network access and platform assumptions. Storage differs by platform: native and mobile can write images to files, while the browser hands bytes to JavaScript.
 

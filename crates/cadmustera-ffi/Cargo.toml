@@ -9,7 +9,8 @@ description = "C ABI for Cadmustera, used by @novastera-oss/rn-cadmustera on And
 publish = false
 
 [lib]
-crate-type = ["cdylib", "staticlib", "rlib"]
+# No "rlib": with it, Cargo builds the others without link-time optimization.
+crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 cadmustera.workspace = true

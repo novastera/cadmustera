@@ -32,5 +32,6 @@ Thank you for your interest in contributing! This project follows strict archite
 - [ ] `cargo clippy --workspace --all-features --all-targets` passes cleanly
 - [ ] `cargo test --workspace --all-features` passes
 - [ ] After changes to a parser or `layout`: `python fixtures/accuracy.py` before and after, with no file getting worse
+- [ ] After changes to `cadmustera-ffi` or `bindings/react-native`: the e2e tests pass on iOS and Android ([how](bindings/react-native/README.md#test))
 - [ ] Documentation in `docs/` updated if public APIs or schemas changed
 - [ ] Contributions are licensed under `Apache-2.0` (see [LICENSE](LICENSE))

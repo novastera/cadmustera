@@ -120,6 +120,24 @@ fn path_from_uri(value: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(path))
 }
 
+/// Threads that apps start have small stacks (512 KB on iOS), and a stack overflow
+/// takes the app down. So each extraction runs on a thread with the size of a main
+/// thread's stack, while the caller waits.
+const STACK_BYTES: usize = 8 * 1024 * 1024;
+
+fn on_large_stack<T: Send>(
+    extract: impl FnOnce() -> Result<T, EngineError> + Send,
+) -> Result<T, EngineError> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("cadmustera".into())
+            .stack_size(STACK_BYTES)
+            .spawn_scoped(scope, extract)?
+            .join()
+            .unwrap_or_else(|_| Err(EngineError::InvalidInput("extraction panicked".into())))
+    })
+}
+
 fn finish(
     result: Result<impl serde::Serialize, EngineError>,
     out_json: *mut *mut c_char,
@@ -185,9 +203,11 @@ pub unsafe extern "C" fn cadmustera_extract_bytes_json(
         }
     };
     finish(
-        DocumentEngine::new()
-            .extract_document(bytes, &opts)
-            .map(|ex| ex.document),
+        on_large_stack(|| {
+            DocumentEngine::new()
+                .extract_document(bytes, &opts)
+                .map(|ex| ex.document)
+        }),
         out_json,
         out_error,
     )
@@ -223,9 +243,11 @@ pub unsafe extern "C" fn cadmustera_extract_file_json(
         }
     };
     finish(
-        DocumentEngine::new()
-            .extract_file(path, &opts)
-            .map(|ex| ex.document),
+        on_large_stack(|| {
+            DocumentEngine::new()
+                .extract_file(path, &opts)
+                .map(|ex| ex.document)
+        }),
         out_json,
         out_error,
     )
@@ -267,7 +289,7 @@ pub unsafe extern "C" fn cadmustera_extract_to_dir_json(
             return 2;
         }
     };
-    let result = DocumentEngine::new().extract_to_dir(path, out_dir, &opts);
+    let result = on_large_stack(|| DocumentEngine::new().extract_to_dir(path, out_dir, &opts));
     finish(
         result.map(|doc| {
             serde_json::json!({
@@ -391,5 +413,43 @@ mod tests {
         let md = std::fs::read_to_string(dir.join("document.md")).unwrap();
         assert!(md.contains(image), "{md}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn extraction_does_not_depend_on_the_callers_stack() {
+        let code = std::thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(|| {
+                let used = on_large_stack(|| {
+                    // More than this thread has.
+                    let block = std::hint::black_box([1u8; 1024 * 1024]);
+                    Ok(block.iter().map(|b| usize::from(*b)).sum::<usize>())
+                });
+                assert_eq!(used.unwrap(), 1024 * 1024);
+                let data = include_bytes!("../../../fixtures/images.pdf");
+                let (mut out, mut err) = (ptr::null_mut(), ptr::null_mut());
+                let code = unsafe {
+                    cadmustera_extract_bytes_json(
+                        data.as_ptr(),
+                        data.len(),
+                        ptr::null(),
+                        ptr::null(),
+                        &mut out,
+                        &mut err,
+                    )
+                };
+                unsafe { cadmustera_free_string(out) };
+                code
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(code, 0);
+    }
+
+    #[test]
+    fn a_panic_is_an_error() {
+        let result: Result<(), _> = on_large_stack(|| panic!("test"));
+        assert!(result.is_err());
     }
 }

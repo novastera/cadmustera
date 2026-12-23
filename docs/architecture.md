@@ -14,7 +14,8 @@ crates/cadmustera          the library (published to crates.io)
   office     Office parser (undoc)                      feature "office" (default)
   bin/cadmustera   CLI                                  feature "cli"
 crates/cadmustera-wasm     -> npm @novastera-oss/wasm-cadmustera
-crates/cadmustera-ffi      -> C ABI for npm @novastera-oss/rn-cadmustera (Android/iOS)
+crates/cadmustera-ffi      -> C ABI for npm @novastera-oss/rn-cadmustera (Android/iOS);
+                              its TurboModule is in bindings/react-native
 ```
 
 ## Responsibilities
@@ -44,6 +45,7 @@ Implement `ParserAdapter`: `capabilities()` names the formats, `parse()` emits `
 
 - Parser library types (`unpdf`, `undoc`) never leave the `pdf` and `office` modules.
 - A panic inside a parser becomes `EngineError::ParseError` on native and mobile. `wasm32` aborts on panic, so there the Web Worker must be recreated.
+- Threads that apps start have small stacks (512 KB on iOS), so `cadmustera-ffi` runs each extraction on a thread with 8 MB.
 - Every parser must build for `wasm32-unknown-unknown` and Android/iOS. Keeping the parsers portable is the main reason the WASM target exists.
 
 ## CPU cores

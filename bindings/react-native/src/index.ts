@@ -1,4 +1,4 @@
-import NativeDocumentEngine from './NativeDocumentEngine';
+import NativeRnCadmustera from './NativeRnCadmustera';
 
 export interface ExtractOptions {
   maxPages?: number;
@@ -27,9 +27,17 @@ export interface ExportSummary {
   warnings?: Array<{ code: string; message: string; page?: number }>;
 }
 
+/** `code` of the error a rejected call throws. */
+export type ExtractErrorCode =
+  | 'invalid_argument'
+  | 'invalid_options'
+  | 'extraction_failed'
+  | 'serialization_failed';
+
 // `fileUri` is a path or `file://` URI. Copy Android `content://` URIs to a file
 // first (expo-document-picker does this by default). Files written are never
-// deleted by the engine: the app owns them.
+// deleted by the engine: the app owns them. Calls run one after the other, off the JS
+// and UI threads.
 
 /**
  * Writes `document.md`, `document.json` and `images/` into `outDir`. Prefer this
@@ -41,7 +49,7 @@ export async function extractToDirectory(
   options: ExtractOptions = {},
 ): Promise<ExportSummary> {
   return JSON.parse(
-    await NativeDocumentEngine.extractToDirectory(fileUri, outDir, JSON.stringify(options)),
+    await NativeRnCadmustera.extractToDirectory(fileUri, outDir, JSON.stringify(options)),
   );
 }
 
@@ -50,5 +58,5 @@ export async function extractDocument(
   fileUri: string,
   options: ExtractDocumentOptions = {},
 ): Promise<Record<string, any>> {
-  return JSON.parse(await NativeDocumentEngine.extractDocument(fileUri, JSON.stringify(options)));
+  return JSON.parse(await NativeRnCadmustera.extractDocument(fileUri, JSON.stringify(options)));
 }

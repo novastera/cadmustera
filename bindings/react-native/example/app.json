@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "CadmusteraExample",
+    "slug": "rn-cadmustera-example",
+    "version": "0.0.1",
+    "platforms": ["ios", "android"],
+    "ios": { "bundleIdentifier": "com.novastera.rncadmustera.example" },
+    "android": { "package": "com.novastera.rncadmustera.example" }
+  }
+}

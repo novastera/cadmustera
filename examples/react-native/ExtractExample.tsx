@@ -1,14 +1,15 @@
 // React Native / Expo usage of @novastera-oss/rn-cadmustera.
-import * as FileSystem from 'expo-file-system';
-import { extractToDirectory } from '../../bindings/react-native/src';
+// A complete app is in bindings/react-native/example.
+import { Directory, File, Paths } from 'expo-file-system';
+import { extractToDirectory } from '@novastera-oss/rn-cadmustera';
 
 export async function processDocument(fileUri: string) {
-  const dir = FileSystem.cacheDirectory + 'report';
-  const { assets } = await extractToDirectory(fileUri, dir, { maxPages: 100 });
+  const dir = new Directory(Paths.cache, 'report');
+  const { assets } = await extractToDirectory(fileUri, dir.uri, { maxPages: 100 });
   return {
     // Text with links to the images: chunk it, or hand it to a model as it is.
-    markdown: await FileSystem.readAsStringAsync(`${dir}/document.md`),
+    markdown: await new File(dir, 'document.md').text(),
     // For <Image source={{ uri }} />
-    images: assets.map((a) => `${dir}/${a.storage_uri}`),
+    images: assets.map((a) => new File(dir, a.storage_uri).uri),
   };
 }

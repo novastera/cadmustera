@@ -8,4 +8,4 @@ export interface Spec extends TurboModule {
   extractToDirectory(fileUri: string, outDir: string, optionsJson: string): Promise<string>;
 }
 
-export default TurboModuleRegistry.getEnforcing<Spec>('DocumentEngine');
+export default TurboModuleRegistry.getEnforcing<Spec>('RnCadmustera');
