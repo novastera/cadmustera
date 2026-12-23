@@ -35,7 +35,7 @@ A PDF holds positioned text, not paragraphs. `unpdf` makes paragraphs, headings,
 2. **Running headers and footers**: lines at the page edges that neighbouring pages repeat. The parser reads two pages ahead for this, and keeps no more than five pages.
 3. **Code** in fonts that don't declare themselves monospaced, as in PDFs from Word and LaTeX. It takes characters of equal width and the signs of a program, because books also set titles in such fonts.
 4. **Images** at the place they are drawn. Most are wrapped as they are, as JPEG or PNG; `unpdf` converts the rest (fax codecs, JBIG2, CMYK).
-5. **A limit for forms.** Forms that draw other forms can turn 2 KB into billions of commands. Such a page is skipped with the warning `pdf_page_error`.
+5. **A limit for forms.** Forms that draw other forms can turn 2 KB into billions of commands. `unpdf` leaves out what goes past a million repeated commands on a page, reported as `pdf_damaged_content`; images it may contain are reported as `pdf_images_incomplete`. That still takes about a second per page, so after three such pages the rest of the file is skipped, with the warning `pdf_page_error` for each page.
 
 ## Adding a format
 

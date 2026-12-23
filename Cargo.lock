@@ -974,9 +974,9 @@ dependencies = [
 
 [[package]]
 name = "unpdf"
-version = "0.59.0"
+version = "0.59.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7ef9421a5c12a2584c515589f781881ee37add25b3b8f0df35c859594cef844"
+checksum = "82e745602267079a8b76592b78b3fb4ec01f916538a9c6686bb8d193eef123e9"
 dependencies = [
  "aes",
  "cbc",

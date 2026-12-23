@@ -1,6 +1,6 @@
 # PDF Benchmarks
 
-Measured on 2026-12-22 with `unpdf` 0.59.0 on Windows 11, default `ExtractionOptions`.
+Measured on 2026-12-23 with `unpdf` 0.59.1 on Windows 11, default `ExtractionOptions`.
 
 ## Accuracy
 
@@ -8,7 +8,7 @@ Measured on 2026-12-22 with `unpdf` 0.59.0 on Windows 11, default `ExtractionOpt
 
 | | Overall | Reading order | Tables | Headings |
 |---|---|---|---|---|
-| 200 PDFs with hand-checked Markdown | 0.903 | 0.927 | 0.880 | 0.841 |
+| 200 PDFs with hand-checked Markdown | 0.903 | 0.927 | 0.880 | 0.844 |
 | 47 documents with known text | 0.873 | 0.951 | 0.664 | 0.845 |
 
 - **200 PDFs:** [opendataloader-bench](https://github.com/opendataloader-project/opendataloader-bench) with its own evaluator, run by `fixtures/ground_truth.py`. `unpdf` uses this set as a regression check, so it may flatter the result.
@@ -19,7 +19,6 @@ Weak spots:
 - Tables without lines in two-column pages (0.21).
 - Arabic and Hebrew: reading order 0.77, tables 0.32 and 0.18. 81% of the Arabic words are found; in Hebrew, Chinese, Japanese, and Korean nearly all are.
 - Words that a PDF stores in logical right-to-left order can come out reversed.
-- Bullets stored as code 0x7F, as ReportLab does, are lost, and the list items run together.
 
 ## Speed and memory
 

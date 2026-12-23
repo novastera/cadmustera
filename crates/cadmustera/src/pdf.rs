@@ -33,6 +33,10 @@ const ENGINE: &str = "unpdf";
 /// Pages read ahead and kept behind, to recognize running headers and footers.
 const NEIGHBOURS: usize = 2;
 
+/// Pages read of those whose forms multiply. `unpdf` limits the work for each such page, but
+/// it still takes about a second, and a file of 1 MB can have thousands of them.
+const MAX_ENDLESS_PAGES: usize = 3;
+
 /// Built-in PDF parser.
 #[derive(Debug, Default, Clone)]
 pub struct UnpdfAdapter;
@@ -117,44 +121,33 @@ impl ParserAdapter for UnpdfAdapter {
             window: VecDeque::new(),
             next: 0,
         };
-        // `unpdf` has no limit for forms that use forms, which can multiply a file of 2 KB
-        // into billions of commands.
-        let (readable, endless): (Vec<u32>, Vec<u32>) = pages
-            .iter()
-            .map(|(number, id)| (*number, Drawing::of(&backend, *id).is_complete()))
-            .fold(
-                (Vec::new(), Vec::new()),
-                |(mut yes, mut no), (number, ok)| {
-                    if ok { &mut yes } else { &mut no }.push(number);
-                    (yes, no)
-                },
-            );
-        let mut endless = endless.into_iter().peekable();
-        let too_complex = || Err("its forms repeat too often".to_owned());
         let mut result = Ok(());
-        if !readable.is_empty() {
-            pdf.for_each_page(stream_options(readable, options.thread_count()), |event| {
-                let (number, page) = match event {
-                    ParseEvent::PageParsed(page) => (page.number, Ok(page)),
-                    ParseEvent::PageFailed { page, error } => (page, Err(error.to_string())),
-                    _ => return ControlFlow::Continue(()),
-                };
-                while let (Ok(()), Some(before)) = (&result, endless.next_if(|n| *n < number)) {
-                    result = run.push(before, too_complex());
+        let mut endless = Vec::new();
+        pdf.for_each_page(stream_options(options.thread_count()), |event| {
+            result = match event {
+                ParseEvent::PageParsed(page) => {
+                    let id = pages.get(&page.number);
+                    if page.undecodable_content_streams > 0
+                        && id.is_some_and(|id| !Drawing::of(&backend, *id).is_complete())
+                    {
+                        endless.push(page.number);
+                    }
+                    run.push(page.number, Ok(page))
                 }
-                if result.is_ok() {
-                    result = run.push(number, page);
-                }
-                match result {
-                    Ok(()) => ControlFlow::Continue(()),
-                    Err(_) => ControlFlow::Break(()),
-                }
-            })
-            .map_err(parse_err)?;
-        }
+                ParseEvent::PageFailed { page, error } => run.push(page, Err(error.to_string())),
+                _ => return ControlFlow::Continue(()),
+            };
+            match result {
+                Ok(()) if endless.len() < MAX_ENDLESS_PAGES => ControlFlow::Continue(()),
+                _ => ControlFlow::Break(()),
+            }
+        })
+        .map_err(parse_err)?;
         result?;
-        for number in endless {
-            run.push(number, too_complex())?;
+        if let Some(last) = endless.get(MAX_ENDLESS_PAGES - 1) {
+            for (number, _) in pages.range(last + 1..) {
+                run.push(*number, Err("forms repeat too often in this file".into()))?;
+            }
         }
         while run.next < run.window.len() {
             run.emit_next()?;
@@ -163,9 +156,8 @@ impl ParserAdapter for UnpdfAdapter {
     }
 }
 
-fn stream_options(pages: Vec<u32>, threads: usize) -> PageStreamOptions {
+fn stream_options(threads: usize) -> PageStreamOptions {
     PageStreamOptions {
-        pages: PageSelection::Pages(pages),
         parallel: threads > 1,
         // Counts pages being read, waiting, or handled by us, so no more cores are busy.
         // ponytail: positions and images are still read one page at a time, so more than
@@ -184,8 +176,6 @@ fn clean(text: &str) -> String {
         match c as u32 {
             0xFB00..=0xFDFF | 0xFE70..=0xFEFE => out.extend(c.nfkc()),
             0xAD | 0x200B | 0xFEFF => {}
-            // The PDF encodings map unused codes to the bullet.
-            0x7F => out.push('•'),
             0x0A => out.push('\n'),
             _ if c.is_control() => out.push(' '),
             _ => out.push(c),
@@ -637,7 +627,12 @@ impl Run<'_> {
         let mut seen: HashMap<String, Option<AssetPayload>> = HashMap::new();
         // What `unpdf` makes of the images, if one needs it.
         let mut converted: Option<HashMap<String, (String, Vec<u8>)>> = None;
-        for drawn in Drawing::of(self.backend, *id).images {
+        let drawing = Drawing::of(self.backend, *id);
+        if !drawing.is_complete() {
+            let message = "forms repeat too often; images may be missing";
+            self.warn("pdf_images_incomplete", message)?;
+        }
+        for drawn in drawing.images {
             let known = drawn.name().and_then(|name| seen.get(name));
             let asset = match known {
                 Some(asset) => asset.clone(),
@@ -705,7 +700,8 @@ impl Run<'_> {
         let options = PageStreamOptions {
             extract_text: false,
             extract_resources: true,
-            ..stream_options(vec![page], 1)
+            pages: PageSelection::Pages(vec![page]),
+            ..stream_options(1)
         };
         // An error leaves images missing, which is reported for each.
         let _ = self.pdf.for_each_page(options, |event| {

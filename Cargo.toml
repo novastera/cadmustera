@@ -34,13 +34,17 @@ console_error_panic_hook = "0.1"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 unicode-normalization = "0.1"
 # Not its default features: `ai` brings a network client.
-unpdf = { version = "0.59.0", default-features = false, features = ["fast-parse"] }
+unpdf = { version = "0.59.1", default-features = false, features = ["fast-parse"] }
 undoc = { version = "0.32.0", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages", "refine"] }
 
 [workspace.lints.clippy]
 unwrap_used = "warn"
 dbg_macro = "warn"
 todo = "warn"
+
+# Files that keep a parser busy on purpose are tested, too.
+[profile.dev.package.unpdf]
+opt-level = 2
 
 [profile.release]
 strip = true

@@ -8,8 +8,9 @@ Memory of a library, human or model, is out of date. Before writing code against
 
 1. Look up its newest version, minimum Rust version, and changelog: `https://index.crates.io/<ab>/<cd>/<name>`, or `cargo info <name>` (which prefers versions that fit our `rust-version`). Read the docs of the version in `Cargo.lock`, not of another one.
 2. Before working around a bug in a dependency, or calling it a bug: search its issues, and try its newest release and tag. If a workaround is still needed, name the issue in a comment, so that it can be removed later.
-3. Before adding a dependency: is it maintained, is its license compatible with Apache-2.0, does it build for `wasm32-unknown-unknown` and Android, and what does it add to the binary? A few lines of our own are better than a crate.
-4. Choose between libraries by measurement, not by their README: `fixtures/accuracy.py`, `fixtures/ground_truth.py`, hostile files, time, memory, binary size. Write the comparison down with versions and date in `notes/`, which git ignores. `benchmarks/` and `docs/` only describe the current state.
+3. Build on released versions only: no git dependency, patch, or copied source. Fix a bug where it is, in `unpdf` or `undoc`: a small change with a test, made in a clone in `../forks/`, sent upstream by a person. Until the release, wait or work around it.
+4. Before adding a dependency: is it maintained, is its license compatible with Apache-2.0, does it build for `wasm32-unknown-unknown` and Android, and what does it add to the binary? A few lines of our own are better than a crate.
+5. Choose between libraries by measurement, not by their README: `fixtures/accuracy.py`, `fixtures/ground_truth.py`, hostile files, time, memory, binary size. Write the comparison down with versions and date in `notes/`, which git ignores. `benchmarks/` and `docs/` only describe the current state.
 
 Regularly, and before each release: `cargo update`, `cargo update --dry-run --verbose` (shows newer incompatible versions), `cargo audit`.
 

@@ -266,6 +266,8 @@ fn markdown(name: &str) -> String {
     ex.document.to_markdown_with(|_| "image".into())
 }
 
+const FONT: &str = "30 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> endobj\n";
+
 /// A PDF of one page. The parser finds the objects without a table of their positions.
 fn pdf(content: &str, resources: &str, objects: &str) -> Vec<u8> {
     format!(
@@ -280,10 +282,11 @@ trailer << /Size 99 /Root 1 0 R >>\n%%EOF\n",
     .into_bytes()
 }
 
-/// Each form draws the next one ten times: 10^9 commands from 2 KB.
+/// Each form draws the next one ten times: 10^10 commands from 2 KB. The rest of the page is read, but only
+/// three such pages.
 #[test]
 fn pdf_forms_cannot_multiply_without_limit() {
-    let mut forms = String::new();
+    let mut forms = FONT.to_owned();
     for i in 10..20 {
         let next = i + 1;
         let content = "/X Do ".repeat(10);
@@ -292,13 +295,39 @@ fn pdf_forms_cannot_multiply_without_limit() {
             content.len()
         );
     }
-    let bytes = pdf("/X Do", "/XObject << /X 10 0 R >>", &forms);
+    let content =
+        "BT /F 12 Tf 72 400 Td (Before the forms.) Tj ET BI /W 1 /H 1 /BPC 8 /CS /G ID x EI /X Do";
+    let resources = "/Font << /F 30 0 R >> /XObject << /X 10 0 R >>";
+    for i in 40..44 {
+        forms += &format!(
+            "{i} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << {resources} >> >> endobj\n"
+        );
+    }
+    let bytes = String::from_utf8(pdf(content, resources, &forms)).unwrap();
+    let kids = "[3 0 R 40 0 R 41 0 R 42 0 R 43 0 R] /Count 5";
+    let bytes = bytes.replace("[3 0 R] /Count 1", kids).into_bytes();
     let doc = DocumentEngine::new()
         .extract_document(bytes, &ExtractionOptions::default())
         .unwrap()
         .document;
-    assert_eq!(doc.containers.len(), 1);
-    assert_eq!(doc.warnings[0].code, "pdf_page_error");
+    assert_eq!(doc.containers.len(), 5);
+    let warnings: Vec<_> = doc
+        .warnings
+        .iter()
+        .map(|w| (w.page.unwrap(), w.code.as_str()))
+        .collect();
+    let read = |page| {
+        [
+            (page, "pdf_damaged_content"),
+            (page, "pdf_images_incomplete"),
+        ]
+    };
+    let skipped = [(4, "pdf_page_error"), (5, "pdf_page_error")];
+    assert_eq!(
+        warnings,
+        [&read(1)[..], &read(2), &read(3), &skipped].concat()
+    );
+    assert_eq!(doc.to_markdown().matches("Before the forms.").count(), 3);
 }
 
 /// An image written into the drawing commands, placed and scaled by them.
@@ -343,7 +372,8 @@ Annual Layout Report
 The left column comes first and its text is continued on the next line without the hyphen. \
 It has a second sentence that fills the third line and it ends here.
 
-first item second item
+- first item
+- second item
 
 The right column is read after the left one, although its lines are staggered against those \
 of the left column and would mix with them if the page were read line by line.
