@@ -78,10 +78,7 @@ impl ParserAdapter for UndocAdapter {
             source_filename: options.filename.clone(),
             ..DocumentMetadata::new(&input, format, ENGINE, total as u32)
         };
-        let prompts = match parsed.format {
-            undoc::FormatType::Pptx => template_prompts(input.into_owned()),
-            _ => HashSet::new(),
-        };
+        drop(input);
         let doc_id = meta.document_id.clone();
         sink.event(DocumentEvent::Started(meta))?;
 
@@ -105,6 +102,7 @@ impl ParserAdapter for UndocAdapter {
             run.order = 0;
             run.container_id = ContainerId::new(format!("section_{}", run.number));
             run.last_heading = None;
+            let hidden = section.hidden_content();
             run.sink.event(DocumentEvent::ContainerStarted(Container {
                 id: run.container_id.clone(),
                 kind: container_kind,
@@ -114,6 +112,19 @@ impl ParserAdapter for UndocAdapter {
                 height: None,
             }))?;
 
+            if !hidden.is_empty() {
+                run.sink.event(DocumentEvent::Warning(ExtractionWarning {
+                    code: "hidden_content".into(),
+                    message: match hidden.sections {
+                        0 => format!(
+                            "holds {} characters and {} images that the document hides",
+                            hidden.characters, hidden.images
+                        ),
+                        _ => "the document hides this sheet or slide".into(),
+                    },
+                    page: Some(run.number),
+                }))?;
+            }
             for p in section.header.iter().flatten() {
                 run.text(ElementKind::Header, plain_text(p))?;
             }
@@ -128,7 +139,6 @@ impl ParserAdapter for UndocAdapter {
                     _ => run.code(&mut code)?,
                 }
                 match block {
-                    undoc::Block::Paragraph(p) if prompts.contains(&letters(&plain_text(p))) => {}
                     undoc::Block::Paragraph(p) => run.paragraph(p)?,
                     undoc::Block::Table(table) if options.extract_tables => run.table(table)?,
                     undoc::Block::Image {
@@ -190,71 +200,9 @@ fn plain_text(p: &undoc::Paragraph) -> String {
     text
 }
 
-/// Prompts of slide templates, such as "Click to edit Master text styles", as `letters`.
-/// `undoc` fills boxes with them that a slide leaves empty; PowerPoint does not show them.
-/// Leaves out what a slide says itself, so that no text of the document is lost.
-fn template_prompts(input: Vec<u8>) -> HashSet<String> {
-    let Ok(zip) = undoc::OoxmlContainer::from_bytes(input) else {
-        return HashSet::new();
-    };
-    let texts = |dir: &str| -> HashSet<String> {
-        let parts = zip.list_files_with_prefix(dir).into_iter();
-        parts
-            .filter(|name| name.ends_with(".xml"))
-            .filter_map(|name| zip.read_xml(&name).ok())
-            .flat_map(|xml| drawing_paragraphs(&xml))
-            .collect()
-    };
-    let mut prompts = texts("ppt/slideLayouts/");
-    prompts.extend(texts("ppt/slideMasters/"));
-    prompts.remove("");
-    if !prompts.is_empty() {
-        let own = texts("ppt/slides/");
-        prompts.retain(|p| !own.contains(p));
-    }
-    prompts
-}
-
-/// `letters` of each paragraph in a slide's XML.
-fn drawing_paragraphs(xml: &str) -> Vec<String> {
-    let paragraph = |xml: &str| -> String {
-        let runs = xml.split("<a:t").skip(1).filter_map(|rest| {
-            // Not `<a:tbl>` and the like, nor the empty `<a:t/>`.
-            let (tag, text) = rest.split_once('>')?;
-            let is_text = tag.is_empty() || tag.starts_with(' ') && !tag.ends_with('/');
-            is_text.then(|| text.split("</a:t>").next()).flatten()
-        });
-        runs.flat_map(|text| {
-            // What follows an `&` up to its `;` is the name of a character.
-            text.split('&').enumerate().map(|(i, part)| match i {
-                0 => letters(part),
-                _ => letters(part.split_once(';').map_or(part, |(_, rest)| rest)),
-            })
-        })
-        .collect()
-    };
-    xml.split("</a:p>").map(paragraph).collect()
-}
-
-/// Letters and digits only, to compare texts that differ in spaces and escapes.
-fn letters(text: &str) -> String {
-    text.chars().filter(|c| c.is_alphanumeric()).collect()
-}
-
 fn joined(paragraphs: &[undoc::Paragraph]) -> String {
     let texts: Vec<String> = paragraphs.iter().map(plain_text).collect();
     texts.join("\n").trim().to_owned()
-}
-
-/// Depth of a paragraph in Word's built-in styles `List Bullet`, `List Number 2`…
-/// Their numbering is defined by the style, which undoc does not look into, so the
-/// number itself is not known.
-fn list_style_depth(p: &undoc::Paragraph) -> Option<u8> {
-    let name = p.style_name.as_deref()?;
-    let rest = ["List Bullet", "List Number"]
-        .iter()
-        .find_map(|prefix| name.strip_prefix(prefix))?;
-    Some(rest.trim().parse::<u8>().map_or(0, |n| n.saturating_sub(1)))
 }
 
 /// State for one parse: the current container and running counters.
@@ -329,11 +277,6 @@ impl Run<'_> {
                     .marker_text
                     .clone()
                     .or_else(|| numbered.then(|| format!("{}.", li.number.unwrap_or(1)))),
-            }
-        } else if let Some(depth) = list_style_depth(p) {
-            ElementKind::ListItem {
-                depth,
-                marker: None,
             }
         } else if p.code_block {
             ElementKind::CodeBlock
@@ -420,7 +363,12 @@ impl Run<'_> {
         let mut images = Vec::new();
         for (r, (row, cols)) in table.rows.iter().zip(&columns).enumerate() {
             for (c, cell) in row.cells.iter().enumerate() {
-                let text = joined(&cell.content);
+                let mut text = joined(&cell.content);
+                if let Some(comment) = &cell.comment {
+                    text = format!("{text} [Comment: {comment}]")
+                        .trim_start()
+                        .to_owned();
+                }
                 if !text.is_empty() {
                     cells.push(TableCell {
                         row: r as u32,

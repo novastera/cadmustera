@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.comments import Comment
 from PIL import Image
 from docx import Document
 from docx.oxml import OxmlElement
@@ -169,7 +170,7 @@ def edge_docx():
 
 
 def edge_xlsx():
-    """Two sheets, a gap, a merged cell, text that looks like Markdown, a date."""
+    """Two sheets and a hidden one, a gap, a merged cell, text that looks like Markdown, a date, a comment."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Prix \u20ac"
@@ -181,6 +182,10 @@ def edge_xlsx():
     ws2["B2"] = "merged"
     ws2.merge_cells("B2:C3")
     ws2["D3"] = "corner"
+    ws2["D3"].comment = Comment("checked", "A. Reader")
+    ws3 = wb.create_sheet("Old")
+    ws3["A1"] = "draft"
+    ws3.sheet_state = "hidden"
     wb.save(OUT / "edge.xlsx")
 
 

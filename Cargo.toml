@@ -34,8 +34,8 @@ console_error_panic_hook = "0.1"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 unicode-normalization = "0.1"
 # Not its default features: `ai` brings a network client.
-unpdf = { version = "0.59.1", default-features = false, features = ["fast-parse"] }
-undoc = { version = "0.32.0", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages", "refine"] }
+unpdf = { version = "0.61.0", default-features = false, features = ["fast-parse"] }
+undoc = { version = "0.34.0", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages", "refine"] }
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

@@ -354,10 +354,51 @@ fn pdf_images_are_found_where_they_are_drawn() {
     );
 }
 
+/// Positions count from the corner of the page as shown, not of the sheet it was cut from.
+#[test]
+fn pdf_positions_are_on_the_cropped_page() {
+    let resources = "/Font << /F 30 0 R >>";
+    let content = "BT /F 10 Tf 172 400 Td (Cropped) Tj ET \
+                   q 30 0 0 40 150 200 cm BI /W 2 /H 2 /BPC 8 /CS /G ID abcd EI Q";
+    let bytes = String::from_utf8(pdf(content, resources, FONT)).unwrap();
+    let cropped = "/MediaBox [0 0 612 792] /CropBox [100 100 500 700]";
+    let bytes = bytes.replace("/MediaBox [0 0 612 792]", cropped);
+    let doc = DocumentEngine::new()
+        .extract_document(bytes.into_bytes(), &ExtractionOptions::default())
+        .unwrap()
+        .document;
+    let page = &doc.containers[0];
+    assert_eq!((page.width, page.height), (Some(400.0), Some(600.0)));
+    let corners: Vec<_> = doc
+        .elements
+        .iter()
+        .map(|e| e.bbox.map(|b| (b.x, b.y)).unwrap())
+        .collect();
+    assert_eq!(corners, [(72.0, 298.0), (50.0, 100.0)]);
+}
+
+/// A viewer does not show such a layer, so its text is left out, but not silently.
+#[test]
+fn pdf_layers_switched_off_are_reported() {
+    let resources = "/Font << /F 30 0 R >> /Properties << /L 50 0 R >>";
+    let content = "BT /F 12 Tf 72 400 Td (Shown) Tj ET \
+                   /OC /L BDC BT /F 12 Tf 72 300 Td (Hidden) Tj ET EMC";
+    let layer = FONT.to_owned() + "50 0 obj << /Type /OCG /Name (Draft) >> endobj\n";
+    let bytes = String::from_utf8(pdf(content, resources, &layer)).unwrap();
+    let off = "/Type /Catalog /OCProperties << /OCGs [50 0 R] /D << /OFF [50 0 R] >> >>";
+    let doc = DocumentEngine::new()
+        .extract_document(
+            bytes.replace("/Type /Catalog", off).into_bytes(),
+            &ExtractionOptions::default(),
+        )
+        .unwrap()
+        .document;
+    assert_eq!(doc.elements.len(), 1);
+    assert_eq!(doc.elements[0].text, "Shown");
+    assert_eq!(doc.warnings[0].code, "pdf_hidden_layer");
+}
+
 /// Columns, tables, code, margin text, and running lines written once.
-///
-/// The two items should be a list. Their bullet is stored as code 0x7F, as ReportLab
-/// writes it, which `unpdf` 0.59 reads as a space.
 #[test]
 fn pdf_layout_is_read_as_people_do() {
     assert_eq!(
@@ -412,8 +453,8 @@ Running header
 
 The price is 12 euros.
 
-- one
-- two
+1. one
+2. two
 
 \u{5de}\u{5d7}\u{5d9}\u{5e8} 12 USD
 
@@ -451,9 +492,26 @@ fn xlsx_edge_cases() {
 
 |  | merged |  |  |
 | --- | --- | --- | --- |
-|  |  |  | corner |
+|  |  |  | corner [Comment: checked] |
+
+## Old
+
+| draft |
+| --- |
 "
     );
+}
+
+/// Text the document hides is read, and the reader is told.
+#[test]
+fn hidden_sheets_are_reported() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/edge.xlsx");
+    let doc = DocumentEngine::new()
+        .extract_file(path, &ExtractionOptions::default())
+        .unwrap()
+        .document;
+    let warnings: Vec<_> = doc.warnings.iter().map(|w| (w.page, &*w.code)).collect();
+    assert_eq!(warnings, [(Some(3), "hidden_content")]);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! PDF parser backed by `unpdf`, which finds paragraphs, headings, lists, tables and
-//! images. It does not say where they are on the page, so its positioned text is read
-//! as well and matched to them ([`crate::layout`]); positions then also tell running
+//! images. It does not say where they are on the page, so they are matched to the
+//! positioned text it made them of ([`crate::layout`]); positions then also tell running
 //! headers and footers, listings, and the place of images. No `unpdf` types leave
 //! this module.
 
@@ -20,11 +20,11 @@ use std::ops::ControlFlow;
 use std::rc::Rc;
 use unicode_normalization::UnicodeNormalization;
 use unpdf::model::{Block, InlineContent, Page, Paragraph, Table};
+use unpdf::parser::TextSpan;
 use unpdf::parser::backend::{
     ContentOp, ImageColorSpace, ObjectId, PageBox, PageId, PdfBackend, PdfValue, RawBackend,
     RawXObject, ResourceScope,
 };
-use unpdf::parser::{LayoutAnalyzer, TextSpan};
 use unpdf::render::PageSelection;
 use unpdf::{PageStreamOptions, ParseEvent, PdfParser};
 
@@ -160,9 +160,10 @@ fn stream_options(threads: usize) -> PageStreamOptions {
     PageStreamOptions {
         parallel: threads > 1,
         // Counts pages being read, waiting, or handled by us, so no more cores are busy.
-        // ponytail: positions and images are still read one page at a time, so more than
-        // about 4 threads gain little; give those to workers too if that matters.
+        // ponytail: images are still read one page at a time; give them to workers too if
+        // that matters.
         window_size: threads,
+        keep_text_spans: true,
         min_image_dimension: 0,
         ..PageStreamOptions::default()
     }
@@ -286,13 +287,10 @@ impl Run<'_> {
             return out;
         };
         (out.visible, _) = shown(self.backend, *id);
-        if out.page.is_err() {
+        let Ok(page) = &mut out.page else {
             return out;
-        }
-        // Failing here loses positions, not text.
-        let spans = LayoutAnalyzer::new(self.backend)
-            .extract_page_spans(number)
-            .unwrap_or_default();
+        };
+        let spans = std::mem::take(&mut page.text_spans);
         let mono = self.monospaced_fonts(*id);
         let (upright, turned): (Vec<_>, Vec<_>) = spans
             .into_iter()
@@ -546,6 +544,18 @@ impl Run<'_> {
                 format!("text without a known meaning, in {fonts}"),
             )?;
         }
+        if !page.damaged_fonts.is_empty() {
+            let fonts = page.damaged_fonts.join(", ");
+            let message = format!("text may be wrong or missing, in {fonts}");
+            self.warn("pdf_damaged_font", message)?;
+        }
+        if page.hidden_layer_text_chars > 0 {
+            let message = format!(
+                "left out {} characters on layers that are switched off",
+                page.hidden_layer_text_chars
+            );
+            self.warn("pdf_hidden_layer", message)?;
+        }
         if page.ocr_text_suppressed {
             self.warn("pdf_unreadable_ocr", "dropped an OCR layer without words")?;
         }
@@ -781,7 +791,7 @@ fn shown(backend: &RawBackend, page: PageId) -> (PageBox, [f32; 6]) {
         90 => (at_origin(h, w), [0.0, -1.0, 1.0, 0.0, -y, w + x]),
         180 => (at_origin(w, h), [-1.0, 0.0, 0.0, -1.0, w + x, h + y]),
         270 => (at_origin(h, w), [0.0, 1.0, -1.0, 0.0, h + y, -x]),
-        _ => (raw, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+        _ => (at_origin(w, h), [1.0, 0.0, 0.0, 1.0, -x, -y]),
     }
 }
 

@@ -25,7 +25,7 @@
 
 Element kinds: `heading` (level), `paragraph`, `list_item` (depth, marker), `table_reference`, `image_reference`, `note` (footnote or endnote, referenced as `[^label]`), `speaker_notes`, `code_block`, `header`, `footer`. New kinds may be added.
 
-Each element has the number of its page, its heading as `parent_id`, the text direction when it isn't left to right, and for PDF its `bbox` in points with the origin at the bottom left.
+Each element has the number of its page, its heading as `parent_id`, the text direction when it isn't left to right, and for PDF its `bbox` in points, with the origin at the bottom left of the page as it is shown (cropped and turned).
 
 ## Ids
 
@@ -34,6 +34,10 @@ Each element has the number of its page, its heading as `parent_id`, the text di
 ## What is guessed
 
 PDF files rarely say what is a heading or a table. Heading levels come from font size relative to the body text, code from monospaced fonts, and tables from lines or alignment. Office files declare these, and they are taken as declared.
+
+## What is hidden
+
+Hidden sheets, slides, and text of Office files are read like the rest, with the warning `hidden_content` for their page. PDF text on layers that are switched off is left out, with the warning `pdf_hidden_layer`. A reader of the document sees neither, so check before showing hidden text or giving it to a model.
 
 ## Derived content
 

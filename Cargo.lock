@@ -868,18 +868,18 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
  "thiserror-impl",
 ]
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -906,9 +906,9 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undoc"
-version = "0.32.0"
+version = "0.34.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a43531c40b8f0925ab04c7aa37b9b874659569a733fd9c21f214536fc9e861e"
+checksum = "d8d989dd7b6176c0171b9bec4b22638452956af0b443b0abafb7e27ec53389ad"
 dependencies = [
  "cfb",
  "encoding_rs",
@@ -964,9 +964,9 @@ checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "unparser-shared"
-version = "0.13.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3f7633db2b74019cc44d209d30e46ec31f61eb708148820b564b446aa076f44"
+checksum = "bb8639288d18a4b119627ee3ab02211e5a67ea79e5d84aef320fd96942264766"
 dependencies = [
  "pulldown-cmark",
  "pulldown-cmark-to-cmark",
@@ -974,9 +974,9 @@ dependencies = [
 
 [[package]]
 name = "unpdf"
-version = "0.59.1"
+version = "0.61.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82e745602267079a8b76592b78b3fb4ec01f916538a9c6686bb8d193eef123e9"
+checksum = "3ab9e7ce0fb48aba6c0ad88ec8aa23f41000ee17ec2ec75ce38f36ab6de89d34"
 dependencies = [
  "aes",
  "cbc",
@@ -1011,9 +1011,9 @@ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "uuid"
-version = "1.29.3"
+version = "1.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
  "js-sys",
  "wasm-bindgen",

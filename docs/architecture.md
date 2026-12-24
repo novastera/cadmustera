@@ -29,9 +29,9 @@ Custom parsers implement `ParserAdapter` and are registered with `DocumentEngine
 
 ## How a PDF page is read
 
-A PDF holds positioned text, not paragraphs. `unpdf` makes paragraphs, headings, lists, and tables of it, in reading order. ([How accurate it is](../benchmarks/pdf/README.md).) It doesn't say where they are, and leaves a few things out, so the `pdf` module adds:
+A PDF holds positioned text, not paragraphs. `unpdf` makes paragraphs, headings, lists, and tables of it, in reading order. ([How accurate it is](../benchmarks/pdf/README.md).) It hands out the positioned text next to them, but doesn't say which belongs to which, and leaves a few things out, so the `pdf` module adds:
 
-1. **Positions.** `unpdf`'s lower-level text runs do have coordinates. `layout` groups them into lines and finds the paragraph or table each line became part of. This gives the `bbox` of elements, and all of what follows.
+1. **Positions.** `layout` groups the positioned text into lines and finds the paragraph or table each line became part of. This gives the `bbox` of elements, and all of what follows.
 2. **Running headers and footers**: lines at the page edges that neighbouring pages repeat. The parser reads two pages ahead for this, and keeps no more than five pages.
 3. **Code** in fonts that don't declare themselves monospaced, as in PDFs from Word and LaTeX. It takes characters of equal width and the signs of a program, because books also set titles in such fonts.
 4. **Images** at the place they are drawn. Most are wrapped as they are, as JPEG or PNG; `unpdf` converts the rest (fax codecs, JBIG2, CMYK).
@@ -50,7 +50,7 @@ Implement `ParserAdapter`: `capabilities()` names the formats, `parse()` emits `
 
 ## CPU cores
 
-One extraction uses one core by default. `ExtractionOptions::threads` allows more: a number is the most cores it keeps busy, 0 means all. The output is the same, and events still arrive on the calling thread. Only PDF pages are read in parallel, while positions and images are still read one page after the other, so more than about 4 threads gain little ([measurements](../benchmarks/pdf/README.md)).
+One extraction uses one core by default. `ExtractionOptions::threads` allows more: a number is the most cores it keeps busy, 0 means all. The output is the same, and events still arrive on the calling thread. Only PDF pages are read in parallel, while images are still read one page after the other, so more than about 4 threads gain little ([measurements](../benchmarks/pdf/README.md)).
 
 - **Server:** put documents in a queue whose number of workers times `threads` is at most the number of cores. For many documents, more workers with 1 thread each finish more per hour than fewer workers with several. Raise `threads` when one large document must be ready sooner. The memory of all workers adds up, so it can be the lower limit.
 - **Mobile:** `threads` in the options of the React Native package. Leave cores to the app: 2, or the count the app already uses for other heavy work, is a better choice than 0.
