@@ -1,11 +1,37 @@
 {
   "name": "@novastera-oss/wasm-cadmustera",
   "version": "0.1.0",
-  "description": "Cadmustera document extraction for the browser (WebAssembly, Web Worker)",
+  "description": "Cadmustera document extraction for the browser (WebAssembly, Web Worker): PDF and Office files to Markdown and a structured AST, without a server. Provided by Novastera, as part of its open-source ecosystem.",
   "license": "Apache-2.0",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "author": "Novastera (https://novastera.com)",
+  "homepage": "https://novastera.com/resources",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/novastera/cadmustera.git",
+    "directory": "bindings/javascript"
+  },
+  "keywords": ["wasm", "webassembly", "web-worker", "document", "pdf", "docx", "office", "markdown", "novastera"],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "pkg/cadmustera_wasm.js", "pkg/cadmustera_wasm_bg.wasm"],
   "scripts": {
-    "build:wasm": "wasm-pack build ../../crates/cadmustera-wasm --target web --profile dist --out-dir ../../bindings/javascript/pkg"
+    "build": "npm run build:wasm && tsc",
+    "build:wasm": "wasm-pack build ../../crates/cadmustera-wasm --target web --profile dist --no-pack --no-opt --out-dir ../../bindings/javascript/pkg",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
   }
 }

@@ -1,0 +1,163 @@
+name: Publish
+
+# A published GitHub release `vX.Y.Z` sends the crate and both npm packages out. X.Y.Z has to be
+# the version in Cargo.toml; the npm packages take it from there.
+#
+# Started by hand, it builds and tests the same, publishes nothing, and leaves the npm packages
+# as artifacts of the run.
+#
+# No tokens: crates.io and npm trust this file by its name and environment (trusted publishing).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "cadmustera").version')
+          if [ "$GITHUB_EVENT_NAME" = release ] && [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::error::The release is $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --all-features
+      - run: cargo publish --locked --dry-run -p cadmustera
+
+  wasm:
+    needs: check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bindings/javascript
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo install --locked wasm-pack@0.15.2
+      - run: npm ci
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      - run: npm run build
+      - run: npm test
+      - run: npm pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-wasm
+          path: bindings/javascript/*.tgz
+          if-no-files-found: error
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+      - run: cargo install --locked cargo-ndk@4.1.2
+      - run: bindings/react-native/scripts/build-android.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: bindings/react-native/android/src/main
+          if-no-files-found: error
+
+  ios:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - run: bindings/react-native/scripts/build-ios.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: bindings/react-native/ios/libs
+          if-no-files-found: error
+
+  react-native:
+    needs: [check, android, ios]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bindings/react-native
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: bindings/react-native/android/src/main
+      - uses: actions/download-artifact@v8
+        with:
+          name: ios
+          path: bindings/react-native/ios/libs
+      - run: npm ci
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      - run: npm run typecheck
+      - run: npm pack # stops if a native library is missing
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-react-native
+          path: bindings/react-native/*.tgz
+          if-no-files-found: error
+
+  # These wait for every build, so that a release is not left half done.
+  publish-crate:
+    if: github.event_name == 'release'
+    needs: [wasm, react-native]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --locked -p cadmustera
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  publish-npm:
+    if: github.event_name == 'release'
+    needs: [wasm, react-native]
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [npm-wasm, npm-react-native]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Without `registry-url`: it writes an empty token that blocks trusted publishing.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g npm@latest
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.package }}
+      # `0.2.0-beta.1` must not become what `npm install` gives everyone.
+      - run: |
+          case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
+          npm publish ./*.tgz --provenance --access public --tag "$tag"

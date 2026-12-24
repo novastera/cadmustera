@@ -31,6 +31,11 @@ __pycache__/
 # Decisions, comparisons, and plans: not documentation
 /notes/
 
+# Browser package: builds
+/bindings/javascript/dist/
+/bindings/javascript/pkg/
+*.tgz
+
 # React Native package: dependencies, builds, and generated native projects
 node_modules/
 .e2e/
