@@ -10,7 +10,19 @@
     "url": "git+https://github.com/novastera/cadmustera.git",
     "directory": "bindings/react-native"
   },
-  "keywords": ["react-native", "expo", "turbo-module", "ios", "android", "document", "pdf", "docx", "office", "markdown", "novastera"],
+  "keywords": [
+    "react-native",
+    "expo",
+    "turbo-module",
+    "ios",
+    "android",
+    "document",
+    "pdf",
+    "docx",
+    "office",
+    "markdown",
+    "novastera"
+  ],
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "access": "public"
@@ -35,7 +47,9 @@
     "!android/.cxx",
     "!**/.*"
   ],
-  "workspaces": ["example"],
+  "workspaces": [
+    "example"
+  ],
   "scripts": {
     "build": "bob build",
     "build:android": "scripts/build-android.sh",
@@ -52,20 +66,30 @@
   },
   "devDependencies": {
     "@e2e-dev/mobile": "^0.13.1",
-    "@types/node": "^24.19.2",
-    "@types/react": "~19.3.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "~19.3.4",
     "e2e": "^0.26.1",
     "react": "19.3.0",
     "react-native": "0.88.2",
     "react-native-builder-bob": "^0.44.2",
-    "typescript": "~6.0.3"
+    "typescript": "~7.1.2"
   },
   "react-native-builder-bob": {
     "source": "src",
     "output": "lib",
     "targets": [
-      ["module", { "esm": true }],
-      ["typescript", { "project": "tsconfig.build.json" }]
+      [
+        "module",
+        {
+          "esm": true
+        }
+      ],
+      [
+        "typescript",
+        {
+          "project": "tsconfig.build.json"
+        }
+      ]
     ]
   },
   "codegenConfig": {

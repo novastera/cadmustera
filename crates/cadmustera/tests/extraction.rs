@@ -451,7 +451,7 @@ fn docx_edge_cases() {
         "\
 Running header
 
-The price is 12 euros.
+The price is 12 euros.[^c0]
 
 1. one
 2. two
@@ -472,6 +472,8 @@ if a < b:
 |  |  | end |
 
 ![](image)
+
+[^c0]: A. Reader: Keep the new price.
 "
     );
 }

@@ -94,6 +94,7 @@ impl ParserAdapter for UndocAdapter {
             asset_ids: HashMap::new(),
             emitted: HashSet::new(),
             last_heading: None,
+            comments: 0,
         };
 
         // Consumed one by one, so each section is freed once it is delivered.
@@ -146,9 +147,25 @@ impl ParserAdapter for UndocAdapter {
                         alt_text,
                         ..
                     } => run.image(resource_id, alt_text.as_deref())?,
-                    undoc::Block::Note { label, content } => {
+                    undoc::Block::Note {
+                        label,
+                        content,
+                        comment,
+                    } => {
                         let label = label.clone();
-                        run.text(ElementKind::Note { label }, joined(content))?;
+                        let mut text = joined(content);
+                        if let Some(comment) = comment {
+                            text = match comment
+                                .author
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|a| !a.is_empty())
+                            {
+                                Some(author) => format!("{author}: {text}"),
+                                None => text,
+                            };
+                        }
+                        run.text(ElementKind::Note { label }, text)?;
                     }
                     _ => {}
                 }
@@ -156,6 +173,20 @@ impl ParserAdapter for UndocAdapter {
             run.code(&mut code)?;
             let notes = section.notes.as_deref().unwrap_or_default();
             run.text(ElementKind::SpeakerNotes, joined(notes))?;
+            for comment in &section.comments {
+                let text = match comment
+                    .author
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|a| !a.is_empty())
+                {
+                    Some(author) => format!("{author}: {}", comment.text.trim()),
+                    None => comment.text.trim().to_owned(),
+                };
+                let label = format!("c{}", run.comments);
+                run.comments += 1;
+                run.text(ElementKind::Note { label }, text)?;
+            }
             for p in section.footer.iter().flatten() {
                 run.text(ElementKind::Footer, plain_text(p))?;
             }
@@ -220,6 +251,8 @@ struct Run<'a> {
     asset_ids: HashMap<String, Option<AssetId>>,
     emitted: HashSet<AssetId>,
     last_heading: Option<ElementId>,
+    /// Slide comments, numbered through the document so their labels stay unique.
+    comments: u32,
 }
 
 impl Run<'_> {

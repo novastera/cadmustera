@@ -139,7 +139,7 @@ SCRIPTS = "\u4e2d\u6587 \u65e5\u672c\u8a9e\u30ab\u30ca \ud55c\uad6d\uc5b4 \u0627
 
 
 def edge_docx():
-    """Tracked changes, merged cells, an image in a cell, many scripts, code, header."""
+    """Tracked changes, merged cells, an image in a cell, many scripts, code, header, a comment."""
     d = Document()
     d.sections[0].header.paragraphs[0].text = "Running header"
     p = d.add_paragraph("The price is ")
@@ -166,6 +166,7 @@ def edge_docx():
     t.cell(0, 2).text = "a|b"
     t.cell(2, 2).text = "end"
     t.cell(1, 1).paragraphs[0].add_run().add_picture(io.BytesIO(RED), width=Inches(0.5))
+    d.add_comment(runs=p.runs, text="Keep the new price.", author="A. Reader", initials="AR")
     d.save(OUT / "edge.docx")
 
 

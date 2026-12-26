@@ -8,7 +8,7 @@ use crate::assets::{AssetPayload, build_embedded_asset};
 use crate::ast::{
     AssetId, AssetSource, BoundingBox, Container, ContainerId, ContainerKind, ContentElement,
     DocumentFormat, DocumentId, DocumentMetadata, ElementId, ElementKind, ExtractedTable,
-    ExtractionWarning, TableCell, TableId, detect_text_direction,
+    ExtractionWarning, TableCell, TableId, TextDirection, detect_text_direction,
 };
 use crate::engine::{EngineError, ExtractionOptions, ParserAdapter, ParserCapabilities};
 use crate::events::{DocumentEvent, EventSink};
@@ -182,7 +182,45 @@ fn clean(text: &str) -> String {
             _ => out.push(c),
         }
     }
-    out
+    // unpdf 0.65 writes some right-to-left brackets mirrored (`)MSRC(`) and leaves
+    // others logical (`w(0)`). Restore only the mirrored pairs.
+    if matches!(
+        detect_text_direction(&out),
+        Some(TextDirection::Rtl | TextDirection::Mixed)
+    ) {
+        restore_mirrored_brackets(&out)
+    } else {
+        out
+    }
+}
+
+fn restore_mirrored_brackets(text: &str) -> String {
+    let mut chars: Vec<char> = text.chars().collect();
+    for (open, close) in [('(', ')'), ('[', ']'), ('{', '}'), ('«', '»'), ('‹', '›')] {
+        restore_bracket_pair(&mut chars, open, close);
+    }
+    chars.into_iter().collect()
+}
+
+fn restore_bracket_pair(chars: &mut [char], open: char, close: char) {
+    let mut logical = 0usize;
+    let mut mirrored = Vec::new();
+    for i in 0..chars.len() {
+        if chars[i] == open {
+            if let Some(j) = mirrored.pop() {
+                chars[j] = open;
+                chars[i] = close;
+            } else {
+                logical += 1;
+            }
+        } else if chars[i] == close {
+            if logical > 0 {
+                logical -= 1;
+            } else {
+                mirrored.push(i);
+            }
+        }
+    }
 }
 
 /// What was read of one page.
@@ -895,7 +933,7 @@ impl<'a> Drawing<'a> {
             if !self.is_complete() {
                 return;
             }
-            let source = match (command.operator.as_str(), command.operands.as_slice()) {
+            let source = match (command.operator.as_ref(), command.operands.as_ref()) {
                 ("q", _) => {
                     saved.push(at);
                     continue;
@@ -1026,10 +1064,40 @@ fn paragraph_text(p: &Paragraph) -> String {
     }
     let lines: Vec<String> = clean(&text)
         .lines()
-        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|l| compact_dot_leaders(&l.split_whitespace().collect::<Vec<_>>().join(" ")))
         .filter(|l| !l.is_empty())
         .collect();
     lines.join("\n")
+}
+
+/// unpdf 0.65 writes table-of-contents leaders as `. . . .`; keep them as `....`.
+fn compact_dot_leaders(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '.' {
+            let mut dots = 0;
+            let mut j = i;
+            while j < chars.len() && chars[j] == '.' {
+                dots += 1;
+                j += 1;
+                if j + 1 < chars.len() && chars[j] == ' ' && chars[j + 1] == '.' {
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if dots >= 4 {
+                out.push_str(&".".repeat(dots));
+                i = j;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
 
 /// Whether monospaced text has the signs of a program. Books also set titles in such fonts.
@@ -1125,6 +1193,16 @@ mod tests {
     fn text_is_normalized_for_search() {
         assert_eq!(clean("e\u{FB03}cient\u{200B}\u{0}"), "efficient ");
         assert_eq!(clean("\u{FEE3}\u{FEAE}\u{FEA3}\u{FE92}\u{FE8E}"), "مرحبا");
+        assert_eq!(clean("see (MSRC) here"), "see (MSRC) here");
+        assert_eq!(clean("דווחו )MSRC( במקום"), "דווחו (MSRC) במקום");
+        assert_eq!(clean("התחלתיים w(0), ואז"), "התחלתיים w(0), ואז");
+        assert_eq!(clean("התחלתיים w)0(, ואז"), "התחלתיים w(0), ואז");
+        assert_eq!(clean("כאן ∇E)w( מייצג"), "כאן ∇E(w) מייצג");
+        assert_eq!(clean("דווחו )a )b( c( במקום"), "דווחו (a (b) c) במקום");
+        assert_eq!(
+            clean("ירידת מדרון )gradient descent(, ואז w(0)"),
+            "ירידת מדרון (gradient descent), ואז w(0)"
+        );
     }
 
     #[test]
@@ -1153,6 +1231,18 @@ mod tests {
         assert_eq!(
             join_hyphenated("pre- and postwar state- ments".into(), &lines),
             "pre- and postwar statements"
+        );
+    }
+
+    #[test]
+    fn toc_leaders_lose_the_spaces_between_dots() {
+        assert_eq!(
+            compact_dot_leaders("Foreword . . . . . . . xi"),
+            "Foreword ....... xi"
+        );
+        assert_eq!(
+            compact_dot_leaders("p0, p1, p2, . . . which"),
+            "p0, p1, p2, . . . which"
         );
     }
 }
