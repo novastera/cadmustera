@@ -257,13 +257,36 @@ trailer << /Size 6 /Root 1 0 R >>\nstartxref\n404\n%%EOF\n";
     );
 }
 
+fn fixture(name: &str) -> String {
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/").to_owned() + name
+}
+
+fn document(name: &str) -> NormalizedDocument {
+    DocumentEngine::new()
+        .extract_file(fixture(name), &ExtractionOptions::default())
+        .unwrap()
+        .document
+}
+
 /// Markdown of a fixture, with images written as `<image>`.
 fn markdown(name: &str) -> String {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/").to_owned() + name;
-    let ex = DocumentEngine::new()
-        .extract_file(path, &ExtractionOptions::default())
-        .unwrap();
-    ex.document.to_markdown_with(|_| "image".into())
+    document(name).to_markdown_with(|_| "image".into())
+}
+
+fn kind_name(kind: &ElementKind) -> String {
+    match kind {
+        ElementKind::Heading { level } => format!("heading{level}"),
+        ElementKind::Paragraph => "paragraph".into(),
+        ElementKind::ListItem { depth, .. } => format!("list{depth}"),
+        ElementKind::TableReference { .. } => "table".into(),
+        ElementKind::ImageReference { .. } => "image".into(),
+        ElementKind::Note { label } => format!("note:{label}"),
+        ElementKind::SpeakerNotes => "speaker_notes".into(),
+        ElementKind::CodeBlock => "code".into(),
+        ElementKind::Header => "header".into(),
+        ElementKind::Footer => "footer".into(),
+        other => format!("{other:?}"),
+    }
 }
 
 const FONT: &str = "30 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> endobj\n";
@@ -476,6 +499,69 @@ if a < b:
 [^c0]: A. Reader: Keep the new price.
 "
     );
+    let kinds: Vec<_> = document("edge.docx")
+        .elements
+        .iter()
+        .map(|e| (kind_name(&e.kind), e.text.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("header".into(), "Running header".into()),
+            ("paragraph".into(), "The price is 12 euros.[^c0]".into()),
+            ("list0".into(), "one".into()),
+            ("list0".into(), "two".into()),
+            (
+                "paragraph".into(),
+                "\u{5de}\u{5d7}\u{5d9}\u{5e8} 12 USD".into()
+            ),
+            (
+                "paragraph".into(),
+                "中文 日本語カナ 한국어 العربية Русский Ελληνικά हिन्दी ไทย".into()
+            ),
+            ("code".into(), "if a < b:\n\n    swap(a, b)".into()),
+            ("table".into(), String::new()),
+            ("image".into(), String::new()),
+            ("note:c0".into(), "A. Reader: Keep the new price.".into()),
+        ]
+    );
+}
+
+/// Header, body, footnote, endnote, comment and footer are separate elements.
+#[test]
+fn docx_notes_are_note_elements() {
+    assert_eq!(
+        markdown("notes.docx"),
+        "\
+Notes header
+
+See the note[^c0][^1][^e2]
+
+[^1]: A footnote.
+
+[^e2]: An endnote.
+
+[^c0]: A. Reader: Check this sentence.
+
+Notes footer
+"
+    );
+    let kinds: Vec<_> = document("notes.docx")
+        .elements
+        .iter()
+        .map(|e| (kind_name(&e.kind), e.text.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("header".into(), "Notes header".into()),
+            ("paragraph".into(), "See the note[^c0][^1][^e2]".into()),
+            ("note:1".into(), "A footnote.".into()),
+            ("note:e2".into(), "An endnote.".into()),
+            ("note:c0".into(), "A. Reader: Check this sentence.".into()),
+            ("footer".into(), "Notes footer".into()),
+        ]
+    );
 }
 
 #[test]
@@ -507,11 +593,7 @@ fn xlsx_edge_cases() {
 /// Text the document hides is read, and the reader is told.
 #[test]
 fn hidden_sheets_are_reported() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/edge.xlsx");
-    let doc = DocumentEngine::new()
-        .extract_file(path, &ExtractionOptions::default())
-        .unwrap()
-        .document;
+    let doc = document("edge.xlsx");
     let warnings: Vec<_> = doc.warnings.iter().map(|w| (w.page, &*w.code)).collect();
     assert_eq!(warnings, [(Some(3), "hidden_content")]);
 }

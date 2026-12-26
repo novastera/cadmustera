@@ -6,8 +6,10 @@ Requires: python-docx, python-pptx, openpyxl, Pillow, reportlab.  From the repo 
 """
 import io
 import sys
+import zipfile
 from datetime import date
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 from openpyxl import Workbook
 from openpyxl.comments import Comment
@@ -170,6 +172,83 @@ def edge_docx():
     d.save(OUT / "edge.docx")
 
 
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+REL = "http://schemas.openxmlformats.org/package/2006/relationships"
+REL_OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+CT = "http://schemas.openxmlformats.org/package/2006/content-types"
+
+
+def notes_docx():
+    """A comment, a footnote, an endnote, a header and a footer: each is its own element."""
+    d = Document()
+    d.sections[0].header.paragraphs[0].text = "Notes header"
+    d.sections[0].footer.paragraphs[0].text = "Notes footer"
+    p = d.add_paragraph("See the note")
+    d.add_comment(runs=p.runs, text="Check this sentence.", author="A. Reader", initials="AR")
+    path = OUT / "notes.docx"
+    d.save(path)
+    _add_docx_notes(path)
+
+
+def _add_docx_notes(path):
+    """python-docx 1.2 writes comments, not footnotes or endnotes: add those parts."""
+    ET.register_namespace("w", W)
+    ET.register_namespace("r", REL_OFFICE)
+    with zipfile.ZipFile(path) as z:
+        parts = {name: z.read(name) for name in z.namelist()}
+
+    doc = ET.fromstring(parts["word/document.xml"])
+    body = doc.find(f"{{{W}}}body")
+    para = next(p for p in body.findall(f"{{{W}}}p") if p.find(f".//{{{W}}}t") is not None)
+    for tag, nid in (("footnoteReference", "1"), ("endnoteReference", "2")):
+        run = ET.SubElement(para, f"{{{W}}}r")
+        ref = ET.SubElement(run, f"{{{W}}}{tag}")
+        ref.set(f"{{{W}}}id", nid)
+    parts["word/document.xml"] = ET.tostring(doc, xml_declaration=True, encoding="UTF-8")
+
+    parts["word/footnotes.xml"] = _note_part("footnotes", "footnote", "1", "A footnote.")
+    parts["word/endnotes.xml"] = _note_part("endnotes", "endnote", "2", "An endnote.")
+
+    rels = ET.fromstring(parts["word/_rels/document.xml.rels"])
+    ids = [rel.get("Id") for rel in rels]
+    next_id = 1
+    while f"rId{next_id}" in ids:
+        next_id += 1
+    for kind in ("footnotes", "endnotes"):
+        rel = ET.SubElement(rels, f"{{{REL}}}Relationship")
+        rel.set("Id", f"rId{next_id}")
+        rel.set("Type", f"{REL_OFFICE}/{kind}")
+        rel.set("Target", f"{kind}.xml")
+        next_id += 1
+    parts["word/_rels/document.xml.rels"] = ET.tostring(rels, xml_declaration=True, encoding="UTF-8")
+
+    types = ET.fromstring(parts["[Content_Types].xml"])
+    for kind, ctype in (
+        ("footnotes", "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"),
+        ("endnotes", "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"),
+    ):
+        ov = ET.SubElement(types, f"{{{CT}}}Override")
+        ov.set("PartName", f"/word/{kind}.xml")
+        ov.set("ContentType", ctype)
+    parts["[Content_Types].xml"] = ET.tostring(types, xml_declaration=True, encoding="UTF-8")
+
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+
+
+def _note_part(root, tag, nid, text):
+    sep_id, cont_id = ("-1", "0") if tag == "footnote" else ("0", "1")
+    return (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:{root} xmlns:w="{W}">'
+        f'<w:{tag} w:type="separator" w:id="{sep_id}"><w:p><w:r><w:separator/></w:r></w:p></w:{tag}>'
+        f'<w:{tag} w:type="continuationSeparator" w:id="{cont_id}"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:{tag}>'
+        f'<w:{tag} w:id="{nid}"><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:{tag}>'
+        f"</w:{root}>"
+    ).encode()
+
+
 def edge_xlsx():
     """Two sheets and a hidden one, a gap, a merged cell, text that looks like Markdown, a date, a comment."""
     wb = Workbook()
@@ -232,5 +311,5 @@ if __name__ == "__main__":
     if "big" in sys.argv:
         big_pdf()
     else:
-        for make in (docx, pdf, layout_pdf, encrypted_pdf, edge_docx, edge_xlsx, edge_pptx):
+        for make in (docx, pdf, layout_pdf, encrypted_pdf, edge_docx, notes_docx, edge_xlsx, edge_pptx):
             make()
