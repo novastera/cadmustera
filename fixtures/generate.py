@@ -4,6 +4,7 @@ Requires: python-docx, python-pptx, openpyxl, Pillow, reportlab.  From the repo 
     python fixtures/generate.py
     python fixtures/generate.py big     # corpus/big.pdf: 2000 pages, not committed
 """
+import base64
 import io
 import sys
 import zipfile
@@ -430,6 +431,207 @@ def edge_pptx():
     prs.save(OUT / "edge.pptx")
 
 
+NS = """xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+ xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+ xmlns:xlink="http://www.w3.org/1999/xlink"
+ xmlns:dc="http://purl.org/dc/elements/1.1/"
+ xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"
+ xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0"
+ office:version="1.3\""""
+
+
+def odf_package(name, mime, content, styles=None, meta=None, files=()):
+    with zipfile.ZipFile(OUT / name, "w") as z:
+        info = zipfile.ZipInfo("mimetype")
+        info.compress_type = zipfile.ZIP_STORED
+        z.writestr(info, mime)
+        z.writestr("content.xml", content)
+        if styles:
+            z.writestr("styles.xml", styles)
+        if meta:
+            z.writestr("meta.xml", meta)
+        for arc, data in files:
+            z.writestr(arc, data)
+
+
+def elements_html():
+    b64 = base64.b64encode(RED).decode()
+    (OUT / "elements.html").write_text(
+        f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Introduction</title>
+<meta name="author" content="Novastera">
+<meta name="description" content="HTML elements">
+<meta name="keywords" content="html, tables">
+</head>
+<body>
+<header>Page head</header>
+<h1>Introduction</h1>
+<p>Text before the figure.</p>
+<p><img alt="red" src="data:image/png;base64,{b64}"></p>
+<p>Text after the figure.</p>
+<ul>
+<li>one<ol><li>nested</li></ol></li>
+<li>two</li>
+</ul>
+<table>
+<caption>Data</caption>
+<tr><th>Name</th><th colspan="2">wide</th></tr>
+<tr><td>alpha</td><td>1</td><td>end</td></tr>
+</table>
+<pre><code>if a &lt; b:
+    swap(a, b)</code></pre>
+<blockquote>A quoted line.</blockquote>
+<footer>Page foot</footer>
+<img alt="remote" src="https://example.invalid/a.png">
+</body>
+</html>
+""",
+        encoding="utf-8",
+    )
+
+
+def elements_odt():
+    content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content {NS}>
+<office:automatic-styles>
+<text:list-style style:name="L1">
+<text:list-level-style-bullet text:level="1" text:bullet-char="•"/>
+<text:list-level-style-number text:level="2" style:num-format="1" style:num-suffix="." text:start-value="1"/>
+</text:list-style>
+</office:automatic-styles>
+<office:body><office:text>
+<text:h text:outline-level="1">Introduction</text:h>
+<text:p>Text before the figure.</text:p>
+<text:p><draw:frame draw:name="fig" svg:width="1in" svg:height="1in"><draw:image xlink:href="Pictures/red.png"/></draw:frame></text:p>
+<text:p>Text after the figure.<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p>A footnote.</text:p></text:note-body></text:note></text:p>
+<text:list text:style-name="L1">
+<text:list-item><text:p>one</text:p>
+<text:list><text:list-item><text:p>nested</text:p></text:list-item></text:list>
+</text:list-item>
+<text:list-item><text:p>two</text:p></text:list-item>
+</text:list>
+<table:table table:name="Data">
+<table:table-header-rows><table:table-row>
+<table:table-cell><text:p>Name</text:p></table:table-cell>
+<table:table-cell table:number-columns-spanned="2"><text:p>wide</text:p></table:table-cell>
+<table:covered-table-cell/>
+</table:table-row></table:table-header-rows>
+<table:table-row>
+<table:table-cell><text:p>alpha</text:p></table:table-cell>
+<table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+<table:table-cell><text:p>end</text:p></table:table-cell>
+</table:table-row>
+</table:table>
+<text:p text:style-name="Preformatted_20_Text">if a &lt; b:<text:line-break/>swap(a, b)</text:p>
+</office:text></office:body></office:document-content>
+"""
+    styles = f"""<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles {NS}>
+<office:master-styles>
+<style:master-page style:name="Standard">
+<style:header><text:p>Notes header</text:p></style:header>
+<style:footer><text:p>Notes footer</text:p></style:footer>
+</style:master-page>
+</office:master-styles>
+</office:document-styles>
+"""
+    meta = f"""<?xml version="1.0" encoding="UTF-8"?>
+<office:document-meta {NS}><office:meta>
+<dc:title>Introduction</dc:title>
+<dc:creator>Novastera</dc:creator>
+<meta:creation-date>2026-12-28T00:00:00</meta:creation-date>
+</office:meta></office:document-meta>
+"""
+    odf_package(
+        "elements.odt",
+        "application/vnd.oasis.opendocument.text",
+        content,
+        styles,
+        meta,
+        [("Pictures/red.png", RED)],
+    )
+
+
+def elements_ods():
+    content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content {NS}>
+<office:body><office:spreadsheet>
+<table:table table:name="Prix">
+<table:table-header-rows><table:table-row>
+<table:table-cell office:value-type="string"><text:p>Item</text:p></table:table-cell>
+<table:table-cell office:value-type="string"><text:p>Qty</text:p></table:table-cell>
+</table:table-row></table:table-header-rows>
+<table:table-row>
+<table:table-cell office:value-type="string"><text:p>Bolt</text:p></table:table-cell>
+<table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+</table:table-row>
+</table:table>
+<table:table table:name="Data">
+<table:table-row>
+<table:table-cell office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell>
+</table:table-row>
+</table:table>
+</office:spreadsheet></office:body></office:document-content>
+"""
+    odf_package("elements.ods", "application/vnd.oasis.opendocument.spreadsheet", content)
+
+
+def elements_odp():
+    content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content {NS}>
+<office:body><office:presentation>
+<presentation:footer-decl presentation:name="ftr">Slide foot</presentation:footer-decl>
+<draw:page draw:name="Plan" presentation:use-footer-name="ftr">
+<draw:frame presentation:class="title"><draw:text-box><text:p>Plan</text:p></draw:text-box></draw:frame>
+<draw:frame presentation:class="outline"><draw:text-box>
+<text:list>
+<text:list-item><text:p>outer</text:p>
+<text:list><text:list-item><text:p>inner</text:p></text:list-item></text:list>
+</text:list-item>
+</text:list>
+</draw:text-box></draw:frame>
+<draw:frame draw:name="pic"><draw:image xlink:href="Pictures/red.png"/></draw:frame>
+<presentation:notes><draw:page>
+<draw:frame presentation:class="notes"><draw:text-box><text:p>Say hello first.</text:p></draw:text-box></draw:frame>
+</draw:page></presentation:notes>
+</draw:page>
+<draw:page draw:name="Numbers">
+<draw:frame presentation:class="title"><draw:text-box><text:p>Numbers</text:p></draw:text-box></draw:frame>
+<draw:frame><draw:text-box>
+<table:table>
+<table:table-row>
+<table:table-cell><text:p>k</text:p></table:table-cell>
+<table:table-cell><text:p>v</text:p></table:table-cell>
+</table:table-row>
+<table:table-row>
+<table:table-cell><text:p>x</text:p></table:table-cell>
+<table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+</table:table-row>
+</table:table>
+</draw:text-box></draw:frame>
+</draw:page>
+</office:presentation></office:body></office:document-content>
+"""
+    meta = f"""<?xml version="1.0" encoding="UTF-8"?>
+<office:document-meta {NS}><office:meta><dc:title>Plan</dc:title></office:meta></office:document-meta>
+"""
+    odf_package(
+        "elements.odp",
+        "application/vnd.oasis.opendocument.presentation",
+        content,
+        meta=meta,
+        files=[("Pictures/red.png", RED)],
+    )
+
+
 def big_pdf():
     (OUT / "corpus").mkdir(exist_ok=True)
     c = canvas.Canvas(str(OUT / "corpus/big.pdf"), pagesize=A4)
@@ -460,5 +662,9 @@ if __name__ == "__main__":
             edge_xlsx,
             shown_xlsx,
             edge_pptx,
+            elements_html,
+            elements_odt,
+            elements_ods,
+            elements_odp,
         ):
             make()

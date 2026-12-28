@@ -247,6 +247,10 @@ impl DocumentEngine {
         engine.parsers.push(Arc::new(crate::office::UndocAdapter));
         #[cfg(feature = "pdf")]
         engine.parsers.push(Arc::new(crate::pdf::UnpdfAdapter));
+        #[cfg(feature = "html")]
+        engine.parsers.push(Arc::new(crate::html::HtmlAdapter));
+        #[cfg(feature = "odf")]
+        engine.parsers.push(Arc::new(crate::odf::OdfAdapter));
         engine
     }
 

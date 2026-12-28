@@ -19,7 +19,9 @@ Configure `cadmustera::ResourceLimits` (via `ExtractionOptions::limits`) when pr
 - `max_input_bytes`
 - `max_pages` (pages, slides, or worksheets)
 - `max_image_width` / `max_image_height` / `max_image_pixels`
-- `max_decompressed_bytes` (what an Office file may unpack to, and quota for asset files written to disk)
+- `max_decompressed_bytes` (what an Office or OpenDocument file may unpack to, and quota for asset files written to disk)
+- HTML trees stop at 200,000 nodes, and parsing stops past 256 nested elements
+- OpenDocument repeated rows and columns are kept to 32 copies. A sheet stops after 5,000 rows, and a column past index 256 is dropped
 
 A panic inside a parser is returned as an error on native and mobile targets rather than aborting the host. On `wasm32`, a panic traps the instance; recreate the Web Worker.
 

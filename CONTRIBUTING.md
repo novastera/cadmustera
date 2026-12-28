@@ -15,7 +15,7 @@ Thank you for your interest in contributing! This project follows strict archite
 
 [CLAUDE.md](CLAUDE.md) has the detailed rules for Rust code and dependencies, for people and coding assistants alike. In short:
 
-- **Parser isolation**: Parser libraries (`unpdf`, `undoc`) stay inside the `pdf` and `office` modules. Their types never appear in the public API.
+- **Parser isolation**: Parser libraries (`unpdf`, `undoc`, `html5ever`, `duke-odf`) stay inside their modules. Their types never appear in the public API.
 - **Provenance separation**: OCR text and VLM descriptions only ever go into `DerivedAnnotation`.
 - **Portable and synchronous**: No Tokio, no network access, and no threads unless `ExtractionOptions::threads` asks for them. Every change must build for `wasm32-unknown-unknown` and an Android target:
   ```bash

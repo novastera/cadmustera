@@ -8,7 +8,7 @@ use std::path::PathBuf;
 #[command(
     name = "cadmustera",
     version,
-    about = "Extract PDF and Office documents locally"
+    about = "Extract PDF, Office, HTML, and OpenDocument files locally"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -19,7 +19,7 @@ struct Cli {
 enum Commands {
     /// Extract a document
     Extract {
-        /// Input document (PDF, DOCX, XLSX, PPTX, DOC, XLS, PPT)
+        /// Input document (PDF, Office, HTML, ODT, ODS, ODP)
         input: PathBuf,
         #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
         format: OutputFormat,

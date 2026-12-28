@@ -15,6 +15,12 @@ Used by `crates/cadmustera/tests/extraction.rs`, which compares most of them wit
 | `shown.xlsx` | Japanese phonetic readings left out, a threaded comment, a comment whose runs split a word |
 | `edge.pptx` | nested bullets, speaker notes, table, picture, the same scripts, an empty slide, an empty text box |
 | `encrypted.pdf` | needs a password |
+| `elements.html` | heading, list, table, code, header, footer, embedded image, an image that is not fetched |
+| `elements.odt` | the same kinds of elements in an OpenDocument text, plus a footnote |
+| `elements.ods` | two sheets |
+| `elements.odp` | two slides, a picture, speaker notes |
+
+Edge cases, hostile sizes, and time budgets for HTML and OpenDocument are built in memory by `crates/cadmustera/tests/scale.rs`. They are not committed files. Measurements: [benchmarks/markup](../benchmarks/markup/README.md).
 
 `python fixtures/generate.py big` writes `corpus/big.pdf` (2000 pages, 45 MB) for memory and speed checks.
 

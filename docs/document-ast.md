@@ -33,7 +33,7 @@ Each element has the number of its page, its heading as `parent_id`, the text di
 
 ## What is guessed
 
-PDF files rarely say what is a heading or a table. Heading levels come from font size relative to the body text, code from monospaced fonts, and tables from lines or alignment. Office files declare these, and they are taken as declared.
+PDF files rarely say what is a heading or a table. Heading levels come from font size relative to the body text, code from monospaced fonts, and tables from lines or alignment. Office, HTML, and OpenDocument files declare these, and they are taken as declared.
 
 ## What is hidden
 

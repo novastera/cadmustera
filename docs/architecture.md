@@ -12,6 +12,8 @@ crates/cadmustera          the library (published to crates.io)
   layout     positioned text -> lines, and which text each line is part of
   png        image samples -> PNG, without converting them
   office     Office parser (undoc)                      feature "office" (default)
+  html       HTML parser (html5ever)                    feature "html"   (default)
+  odf        OpenDocument parser (duke-odf)             feature "odf"    (default)
   bin/cadmustera   CLI                                  feature "cli"
 crates/cadmustera-wasm     -> npm @novastera-oss/wasm-cadmustera
 crates/cadmustera-ffi      -> C ABI for npm @novastera-oss/rn-cadmustera (Android/iOS);
@@ -37,13 +39,19 @@ A PDF holds positioned text, not paragraphs. `unpdf` makes paragraphs, headings,
 4. **Images** at the place they are drawn. Most are wrapped as they are, as JPEG or PNG; `unpdf` converts the rest (fax codecs, JBIG2, CMYK).
 5. **A limit for forms.** Forms that draw other forms can turn 2 KB into billions of commands. `unpdf` leaves out what goes past a million repeated commands on a page, reported as `pdf_damaged_content`; images it may contain are reported as `pdf_images_incomplete`. That still takes about a second per page, so after three such pages the rest of the file is skipped, with the warning `pdf_page_error` for each page.
 
+## How HTML and OpenDocument are read
+
+`html5ever` builds a tree and does not name headings, lists, or tables. The `html` module walks that tree and emits those elements. Script, style, and anything that would need a network fetch stay out: an image that is not a `data:` URL is a warning, `html_external_image`. The tree stops at 200,000 nodes. Parsing also stops once elements are nested more than 256 deep, because the HTML parser scans its open stack on each tag. The walk itself stops at 64 and warns `html_depth_limit`. Size and hostile-file measurements are in [benchmarks/markup](../benchmarks/markup/README.md).
+
+`duke-odf` already returns paragraphs, lists, tables, slides, and spreadsheet cells. The `odf` module maps those onto the same AST. Text is one section, each sheet is a worksheet, and each slide is a slide. Speaker notes on a slide are read from the notes page. Ruby readings are left out, the same way phonetic guides are left out of spreadsheets.
+
 ## Adding a format
 
 Implement `ParserAdapter`: `capabilities()` names the formats, `parse()` emits `DocumentEvent`s in the documented order. Extensions without a built-in parser arrive as `DocumentFormat::Other("epub")`. Return `EngineError` for unreadable files, emit `Warning` for parts that were skipped, and respect `ExtractionOptions::limits`.
 
 ## Parser rules
 
-- Parser library types (`unpdf`, `undoc`) never leave the `pdf` and `office` modules.
+- Parser library types (`unpdf`, `undoc`, `html5ever`, `duke-odf`) never leave their modules.
 - A panic inside a parser becomes `EngineError::ParseError` on native and mobile. `wasm32` aborts on panic, so there the Web Worker must be recreated.
 - Threads that apps start have small stacks (512 KB on iOS), so `cadmustera-ffi` runs each extraction on a thread with 8 MB.
 - Every parser must build for `wasm32-unknown-unknown` and Android/iOS. Keeping the parsers portable is the main reason the WASM target exists.

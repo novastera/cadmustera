@@ -65,6 +65,14 @@ pub enum DocumentFormat {
     Doc,
     Xls,
     Ppt,
+    /// HTML, including XHTML served as HTML.
+    Html,
+    /// OpenDocument text (`.odt`, `.fodt`).
+    Odt,
+    /// OpenDocument spreadsheet (`.ods`, `.fods`).
+    Ods,
+    /// OpenDocument presentation or drawing (`.odp`, `.odg`).
+    Odp,
     Other(String),
 }
 
@@ -80,11 +88,15 @@ impl DocumentFormat {
             "doc" => Self::Doc,
             "xls" => Self::Xls,
             "ppt" => Self::Ppt,
+            "html" | "htm" | "xhtml" => Self::Html,
+            "odt" | "ott" | "fodt" => Self::Odt,
+            "ods" | "ots" | "fods" => Self::Ods,
+            "odp" | "otp" | "fodp" | "odg" | "otg" | "fodg" => Self::Odp,
             _ => Self::Other(ext),
         }
     }
 
-    /// Recognizes PDF and Office files from their content.
+    /// Recognizes PDF, Office, HTML, and OpenDocument files from their content.
     pub fn from_magic_bytes(bytes: &[u8]) -> Option<Self> {
         // Readers accept junk before the header, within the first KiB.
         if bytes[..bytes.len().min(1024)]
@@ -101,18 +113,91 @@ impl DocumentFormat {
         // OOXML is a ZIP. The folder of its main part identifies the document type;
         // the name of that part varies (`word/document2.xml` in Word Online).
         if bytes.starts_with(b"PK\x03\x04") {
+            if let Some(format) = odf_stored_mimetype(bytes) {
+                return Some(format);
+            }
             let zip = ZipDirectory::read(bytes)?;
-            return zip.names.iter().find_map(|n| {
+            if let Some(format) = zip.names.iter().find_map(|n| {
                 match n.split(|b| matches!(b, b'/' | b'\\')).next()? {
                     b"word" => Some(Self::Docx),
                     b"xl" => Some(Self::Xlsx),
                     b"ppt" => Some(Self::Pptx),
                     _ => None,
                 }
-            });
+            }) {
+                return Some(format);
+            }
+            // An OpenDocument package whose mimetype entry is compressed still
+            // carries content.xml. The parser reads the real family from the file.
+            if zip.names.iter().any(|name| *name == b"content.xml") {
+                return Some(Self::Odt);
+            }
+            return None;
         }
-        None
+        markup_format(bytes)
     }
+}
+
+/// OpenDocument files store their media type in the first ZIP entry, uncompressed.
+fn odf_stored_mimetype(bytes: &[u8]) -> Option<DocumentFormat> {
+    let name_len = u16::from_le_bytes(bytes.get(26..28)?.try_into().ok()?) as usize;
+    let extra = u16::from_le_bytes(bytes.get(28..30)?.try_into().ok()?) as usize;
+    let method = u16::from_le_bytes(bytes.get(8..10)?.try_into().ok()?);
+    let size = u32::from_le_bytes(bytes.get(18..22)?.try_into().ok()?) as usize;
+    if method != 0 || name_len > 256 || size > 256 {
+        return None;
+    }
+    let name_at = 30;
+    if bytes.get(name_at..name_at + name_len)? != b"mimetype" {
+        return None;
+    }
+    let start = name_at + name_len + extra;
+    let mime = std::str::from_utf8(bytes.get(start..start + size)?).ok()?;
+    odf_media_type(mime)
+}
+
+fn odf_media_type(mime: &str) -> Option<DocumentFormat> {
+    let name = mime
+        .trim()
+        .strip_prefix("application/vnd.oasis.opendocument.")?;
+    let name = name.strip_suffix("-flat-xml").unwrap_or(name);
+    let name = name
+        .split(|c: char| c == ';' || c.is_whitespace())
+        .next()
+        .unwrap_or(name);
+    Some(match name {
+        "spreadsheet" | "spreadsheet-template" => DocumentFormat::Ods,
+        "presentation" | "presentation-template" | "graphics" | "graphics-template" => {
+            DocumentFormat::Odp
+        }
+        _ => DocumentFormat::Odt,
+    })
+}
+
+/// HTML, or a single-file OpenDocument (flat XML), from the start of the file.
+fn markup_format(bytes: &[u8]) -> Option<DocumentFormat> {
+    let head = &bytes[..bytes.len().min(4096)];
+    let head = head
+        .strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(head)
+        .trim_ascii_start();
+    let lower = head.to_ascii_lowercase();
+    if let Some(at) = find_slice(&lower, b"office:mimetype=\"")
+        && let Some(mime) = head.get(at + b"office:mimetype=\"".len()..)
+        && let Some(end) = mime.iter().position(|b| *b == b'"')
+        && let Ok(mime) = std::str::from_utf8(&mime[..end])
+        && let Some(format) = odf_media_type(mime)
+    {
+        return Some(format);
+    }
+    let looks_html = lower.starts_with(b"<!doctype html")
+        || lower.starts_with(b"<html")
+        || (lower.starts_with(b"<?xml") && find_slice(&lower, b"<html").is_some());
+    looks_html.then_some(DocumentFormat::Html)
+}
+
+fn find_slice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 /// The list of files at the end of a ZIP archive.
@@ -710,6 +795,29 @@ mod tests {
         assert_eq!(
             DocumentFormat::from_extension("epub"),
             DocumentFormat::Other("epub".into())
+        );
+        assert_eq!(DocumentFormat::from_extension("HTML"), DocumentFormat::Html);
+        assert_eq!(DocumentFormat::from_extension("fodt"), DocumentFormat::Odt);
+        assert_eq!(
+            DocumentFormat::from_magic_bytes(b"\xef\xbb\xbf<!DOCTYPE html><p>"),
+            Some(DocumentFormat::Html)
+        );
+        assert_eq!(
+            DocumentFormat::from_magic_bytes(
+                br#"<?xml version="1.0"?><office:document office:mimetype="application/vnd.oasis.opendocument.spreadsheet-flat-xml">"#
+            ),
+            Some(DocumentFormat::Ods)
+        );
+        let mut odt = vec![0u8; 30];
+        odt[..4].copy_from_slice(b"PK\x03\x04");
+        let mime = b"application/vnd.oasis.opendocument.text";
+        odt[18..22].copy_from_slice(&(mime.len() as u32).to_le_bytes());
+        odt[26..28].copy_from_slice(&8u16.to_le_bytes());
+        odt.extend_from_slice(b"mimetype");
+        odt.extend_from_slice(mime);
+        assert_eq!(
+            DocumentFormat::from_magic_bytes(&odt),
+            Some(DocumentFormat::Odt)
         );
     }
 }

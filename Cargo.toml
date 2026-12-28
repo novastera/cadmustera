@@ -36,6 +36,10 @@ unicode-normalization = "0.1"
 # Not its default features: `ai` brings a network client.
 unpdf = { version = "0.66.0", default-features = false, features = ["fast-parse"] }
 undoc = { version = "0.38.1", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages", "refine"] }
+# HTML5 tree builder. Our module turns that tree into the AST; `markup5ever_rcdom` is not used.
+html5ever = "0.40.1"
+# OpenDocument (ODT, ODS, ODP), ZIP or flat XML. rust-odf 0.2.0 was renamed to duke-odf.
+duke-odf = "0.4.0"
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

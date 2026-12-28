@@ -324,6 +324,7 @@ mod tests {
         let text = unsafe { CStr::from_ptr(ptr) }.to_str().unwrap().to_owned();
         unsafe { cadmustera_free_string(ptr) };
         assert!(text.contains("unpdf") && text.contains("undoc"));
+        assert!(text.contains("html5ever") && text.contains("duke-odf"));
     }
 
     #[test]

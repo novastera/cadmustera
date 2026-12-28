@@ -2,7 +2,7 @@
 
 > **Extract accurately. Preserve structure. Keep the images. Stay local.**
 
-**Cadmustera** is a local-first **Rust document extraction engine** built by **[Novastera](https://novastera.com)**. It reads **PDF** and **Microsoft Office** documents (`DOCX`, `XLSX`, `PPTX`, `DOC`, `XLS`, `PPT`) and produces a structured, addressable **canonical document AST** together with the **original bytes of embedded images**.
+**Cadmustera** is a local-first **Rust document extraction engine** built by **[Novastera](https://novastera.com)**. It reads **PDF**, **Microsoft Office** (`DOCX`, `XLSX`, `PPTX`, `DOC`, `XLS`, `PPT`), **HTML**, and **OpenDocument** (`ODT`, `ODS`, `ODP`) files and produces a structured, addressable **canonical document AST** together with the **original bytes of embedded images**.
 
 The AST preserves hierarchy, reading order, tables, spatial coordinates, and the links between images and the text around them. Extraction can be **written to a directory** as Markdown, JSON, and image files, **streamed** event by event, or **collected** into one document.
 
@@ -73,7 +73,7 @@ Features: `pdf` and `office` (both default) select the parsers; `cli` builds the
 
 ```text
 ├── crates/
-│   ├── cadmustera/        # The library: ast, assets, events, engine, pdf, layout, png, office, CLI (feature "cli")
+│   ├── cadmustera/        # The library: ast, assets, events, engine, pdf, layout, png, office, html, odf, CLI (feature "cli")
 │   ├── cadmustera-wasm/   # WebAssembly bindings (not published to crates.io)
 │   └── cadmustera-ffi/    # C ABI for Android/iOS (not published to crates.io)
 ├── bindings/
@@ -127,6 +127,8 @@ cargo run -p cadmustera --features cli -- extract deck.pptx --format events   # 
 
 - **[iyulab/unpdf](https://github.com/iyulab/unpdf)** — PDF parsing, reading order, headings, lists, and tables
 - **[iyulab/undoc](https://github.com/iyulab/undoc)** — Microsoft Office (`DOCX`, `XLSX`, `PPTX`, `DOC`, `XLS`, `PPT`) extraction
+- **[servo/html5ever](https://github.com/servo/html5ever)** — HTML5 parsing
+- **[extend-hq/duke-office](https://github.com/extend-hq/duke-office)** — OpenDocument (`ODT`, `ODS`, `ODP`) reading (`duke-odf`)
 - **[wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)** — Rust/WebAssembly interoperability
 
 ## About Novastera

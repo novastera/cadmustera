@@ -651,6 +651,186 @@ Say hello first.
 }
 
 #[test]
+fn html_elements_cover_structure_images_and_skipped_links() {
+    let doc = document("elements.html");
+    assert_eq!(doc.metadata.format, DocumentFormat::Html);
+    assert_eq!(doc.metadata.title.as_deref(), Some("Introduction"));
+    assert_eq!(doc.metadata.author.as_deref(), Some("Novastera"));
+    assert_eq!(doc.metadata.subject.as_deref(), Some("HTML elements"));
+    assert_eq!(doc.metadata.keywords, ["html", "tables"]);
+    assert_eq!(doc.metadata.parser, "html5ever");
+    assert_eq!(
+        markdown("elements.html"),
+        "\
+Page head
+
+# Introduction
+
+Text before the figure.
+
+![red](image)
+
+Text after the figure.
+
+- one
+  1. nested
+- two
+
+Data
+
+| Name | wide |  |
+| --- | --- | --- |
+| alpha | 1 | end |
+
+```
+if a < b:
+    swap(a, b)
+```
+
+A quoted line.
+
+Page foot
+"
+    );
+    let image = doc
+        .assets
+        .iter()
+        .find(|a| a.mime_type == "image/png")
+        .unwrap();
+    assert_eq!((image.width, image.height), (Some(64), Some(48)));
+    assert_eq!(
+        doc.warnings
+            .iter()
+            .map(|w| w.code.as_str())
+            .collect::<Vec<_>>(),
+        ["html_external_image"]
+    );
+}
+
+#[test]
+fn odf_text_spreadsheet_and_slides_keep_their_elements() {
+    let odt = document("elements.odt");
+    assert_eq!(odt.metadata.format, DocumentFormat::Odt);
+    assert_eq!(odt.metadata.author.as_deref(), Some("Novastera"));
+    assert_eq!(
+        odt.metadata.created_at.as_deref(),
+        Some("2026-12-28T00:00:00")
+    );
+    assert_eq!(odt.metadata.parser, "duke-odf");
+    let markers: Vec<_> = odt
+        .elements
+        .iter()
+        .filter_map(|e| match &e.kind {
+            ElementKind::ListItem { marker, .. } => Some(marker.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        markers,
+        [Some("•".into()), Some("1.".into()), Some("•".into()),]
+    );
+    assert_eq!(
+        markdown("elements.odt"),
+        "\
+Notes header
+
+# Introduction
+
+Text before the figure.
+
+![](image)
+
+Text after the figure.[^1]
+
+[^1]: A footnote.
+
+- one
+  1. nested
+- two
+
+Data
+
+| Name | wide |  |
+| --- | --- | --- |
+| alpha | 1 | end |
+
+```
+if a < b:
+swap(a, b)
+```
+
+Notes footer
+"
+    );
+
+    assert_eq!(
+        markdown("elements.ods"),
+        "\
+## Prix
+
+| Item | Qty |
+| --- | --- |
+| Bolt | 3 |
+
+## Data
+
+| 7 |
+| --- |
+"
+    );
+    assert_eq!(
+        document("elements.ods").metadata.format,
+        DocumentFormat::Ods
+    );
+
+    let odp = document("elements.odp");
+    assert_eq!(odp.metadata.format, DocumentFormat::Odp);
+    assert_eq!(odp.containers.len(), 2);
+    assert!(
+        odp.elements
+            .iter()
+            .any(|e| matches!(e.kind, ElementKind::SpeakerNotes) && e.text == "Say hello first.")
+    );
+    assert_eq!(
+        markdown("elements.odp"),
+        "\
+# Plan
+
+- outer
+  - inner
+
+![](image)
+
+Say hello first.
+
+Slide foot
+
+# Numbers
+
+| k | v |
+| --- | --- |
+| x | 1 |
+"
+    );
+
+    for name in [
+        "elements.html",
+        "elements.odt",
+        "elements.ods",
+        "elements.odp",
+    ] {
+        let bytes = std::fs::read(fixture(name)).unwrap();
+        let detected = DocumentEngine::new()
+            .extract_document(bytes.as_slice(), &ExtractionOptions::default())
+            .unwrap();
+        assert_eq!(
+            detected.document.metadata.format,
+            document(name).metadata.format
+        );
+    }
+}
+
+#[test]
 fn encrypted_and_broken_files_are_errors() {
     let encrypted = include_bytes!("../../../fixtures/encrypted.pdf");
     let engine = DocumentEngine::new();

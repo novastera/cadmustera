@@ -1,6 +1,6 @@
 //! Local-first document extraction.
 //!
-//! Cadmustera reads PDF and Office documents and produces a canonical,
+//! Cadmustera reads PDF, Office, HTML, and OpenDocument files and produces a canonical,
 //! editor-independent document AST ([`ast`]) together with the original bytes
 //! of embedded images ([`assets`]).
 //!
@@ -40,8 +40,12 @@ pub mod assets;
 pub mod ast;
 mod engine;
 mod events;
+#[cfg(feature = "html")]
+pub mod html;
 #[cfg(feature = "pdf")]
 mod layout;
+#[cfg(feature = "odf")]
+pub mod odf;
 #[cfg(feature = "office")]
 pub mod office;
 #[cfg(feature = "pdf")]

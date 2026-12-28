@@ -9,14 +9,16 @@ homepage.workspace = true
 authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
-description = "Local-first document extraction by Novastera (https://novastera.com): PDF and Office files to a structured AST, streamed with embedded images"
+description = "Local-first document extraction by Novastera (https://novastera.com): PDF, Office, HTML, and OpenDocument to a structured AST, streamed with embedded images"
 readme = "../../README.md"
 
 [features]
-default = ["pdf", "office"]
+default = ["pdf", "office", "html", "odf"]
 pdf = ["dep:unpdf", "dep:flate2", "dep:unicode-normalization"]
 office = ["dep:undoc"]
-cli = ["dep:clap", "pdf", "office"]
+html = ["dep:html5ever"]
+odf = ["dep:duke-odf"]
+cli = ["dep:clap", "pdf", "office", "html", "odf"]
 
 [dependencies]
 serde.workspace = true
@@ -27,6 +29,8 @@ hex.workspace = true
 flate2 = { workspace = true, optional = true }
 unpdf = { workspace = true, optional = true }
 undoc = { workspace = true, optional = true }
+html5ever = { workspace = true, optional = true }
+duke-odf = { workspace = true, optional = true }
 unicode-normalization = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 
@@ -36,7 +40,11 @@ required-features = ["cli"]
 
 [[test]]
 name = "extraction"
-required-features = ["pdf", "office"]
+required-features = ["pdf", "office", "html", "odf"]
+
+[[test]]
+name = "scale"
+required-features = ["html", "odf"]
 
 [lints]
 workspace = true
