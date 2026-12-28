@@ -466,6 +466,19 @@ Text along the margin
     );
 }
 
+/// Two rows of a table without rules: each name keeps its figure.
+#[test]
+fn two_rows_of_a_table_without_rules_read_across() {
+    assert_eq!(
+        markdown("tworows.pdf"),
+        "\
+# untitled
+
+Lock the gate at six. Lock the gate at six. Lock the gate at six. Lock the gate at six. Lock the gate at six. Lock the gate at six. Item Amount Part A 558
+"
+    );
+}
+
 /// Tracked changes, style-based lists, right-to-left text, merged cells, an image in a cell.
 #[test]
 fn docx_edge_cases() {
@@ -586,6 +599,20 @@ fn xlsx_edge_cases() {
 
 | draft |
 | --- |
+"
+    );
+}
+
+/// Phonetic readings stay out of the cells; a threaded comment is what its people wrote.
+#[test]
+fn xlsx_shown_text_and_threaded_comments() {
+    assert_eq!(
+        markdown("shown.xlsx"),
+        "\
+## S
+
+| 静岡県 [Comment: Kim: Which city?] | 削除 [Comment: Lee: sure?] | 7 |
+| --- | --- | --- |
 "
     );
 }

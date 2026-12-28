@@ -916,9 +916,9 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undoc"
-version = "0.38.0"
+version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bfcaab5987aad3b68fa95807203cfa3cc7a8e130854a49cc5f5c03dfc94401b"
+checksum = "82c8d720080a5e022cb58313101b839fa0110372c97fb82d2eba47bde89bfc1b"
 dependencies = [
  "cfb",
  "encoding_rs",
@@ -984,9 +984,9 @@ dependencies = [
 
 [[package]]
 name = "unpdf"
-version = "0.65.0"
+version = "0.66.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68c9844686bba9c065c703f1c43a4b4138a4955cd60c367c60693f07f50fa65e"
+checksum = "f91b9e9b0ba41e9ce152ed06de9ffdc189ea444ed7196bbd8fec28c4453c82f6"
 dependencies = [
  "aes",
  "cbc",

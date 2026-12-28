@@ -131,6 +131,19 @@ def layout_pdf():
     c.save()
 
 
+def tworows_pdf():
+    """Two rows of a table without rules: each name keeps its figure."""
+    c = canvas.Canvas(str(OUT / "tworows.pdf"), pagesize=A4)
+    c.setFont("Helvetica", 11)
+    for i in range(6):
+        c.drawString(72, 700 - i * 30, "Lock the gate at six.")
+    c.drawString(72, 520, "Item")
+    c.drawString(500, 520, "Amount")
+    c.drawString(72, 500, "Part A")
+    c.drawString(519, 500, "558")
+    c.save()
+
+
 def encrypted_pdf():
     c = canvas.Canvas(str(OUT / "encrypted.pdf"), encrypt="secret")
     c.drawString(72, 700, "Needs a password")
@@ -269,6 +282,131 @@ def edge_xlsx():
     wb.save(OUT / "edge.xlsx")
 
 
+def shown_xlsx():
+    """What the sheet shows: no phonetic reading, a threaded comment, split comment runs."""
+    path = OUT / "shown.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "S"
+    ws["A1"] = "静岡県"
+    ws["B1"] = "削除"
+    ws["C1"] = 7
+    ws["A1"].comment = Comment("placeholder", "Kim")
+    ws["B1"].comment = Comment("placeholder", "Lee")
+    wb.save(path)
+    _shown_xlsx_parts(path)
+
+
+def _shown_xlsx_parts(path):
+    """openpyxl writes neither phonetic readings nor threaded comments: add those parts."""
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+    rel_tc = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"
+    ct = "http://schemas.openxmlformats.org/package/2006/content-types"
+    with zipfile.ZipFile(path) as z:
+        parts = {name: z.read(name) for name in z.namelist()}
+
+    parts["xl/sharedStrings.xml"] = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<sst xmlns="{main}" count="3" uniqueCount="3">'
+        "<si/>"
+        '<si><t>静岡県</t><rPh sb="0" eb="3"><t>シズオカケン</t></rPh><phoneticPr fontId="0"/></si>'
+        '<si><t>削除</t><rPh sb="0" eb="2"><t>サクジョ</t></rPh><phoneticPr fontId="0"/></si>'
+        "</sst>"
+    ).encode()
+
+    sheet = ET.fromstring(parts["xl/worksheets/sheet1.xml"])
+    ns = {"m": main}
+    for cell, idx in (("A1", "1"), ("B1", "2")):
+        c = sheet.find(f'.//m:c[@r="{cell}"]', ns)
+        c.set("t", "s")
+        for child in list(c):
+            if child.tag in (f"{{{main}}}v", f"{{{main}}}is"):
+                c.remove(child)
+        ET.SubElement(c, f"{{{main}}}v").text = idx
+    parts["xl/worksheets/sheet1.xml"] = ET.tostring(sheet, xml_declaration=True, encoding="UTF-8")
+
+    comments = ET.fromstring(parts["xl/comments/comment1.xml"])
+    for comment in comments.find(f"{{{main}}}commentList"):
+        text = comment.find(f"{{{main}}}text")
+        for child in list(text):
+            text.remove(child)
+        if comment.get("ref") == "A1":
+            ET.SubElement(text, f"{{{main}}}t").text = (
+                "[Threaded comment]\n\n"
+                "Your version of Excel allows you to read this threaded comment.\n\n"
+                "Comment:\n    Which city?"
+            )
+        else:
+            r1 = ET.SubElement(text, f"{{{main}}}r")
+            ET.SubElement(r1, f"{{{main}}}t").text = "Lee:"
+            r2 = ET.SubElement(text, f"{{{main}}}r")
+            t2 = ET.SubElement(r2, f"{{{main}}}t")
+            t2.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+            t2.text = "\nsure?"
+    parts["xl/comments/comment1.xml"] = ET.tostring(comments, xml_declaration=True, encoding="UTF-8")
+
+    parts["xl/persons/person.xml"] = (
+        f'<personList xmlns="{rel_tc}">'
+        '<person displayName="Kim" id="{A}" userId="kim" providerId="None"/>'
+        "</personList>"
+    ).encode()
+    parts["xl/threadedComments/threadedComment1.xml"] = (
+        f'<ThreadedComments xmlns="{rel_tc}">'
+        '<threadedComment ref="A1" dT="2026-12-27T00:00:00.00" personId="{A}" id="{1}">'
+        "<text>Which city?</text></threadedComment></ThreadedComments>"
+    ).encode()
+
+    parts["xl/_rels/workbook.xml.rels"] = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<Relationships xmlns="{rel_pkg}">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>'
+        '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>'
+        '<Relationship Id="rId5" Type="http://schemas.microsoft.com/office/2017/10/relationships/person" Target="persons/person.xml"/>'
+        "</Relationships>"
+    ).encode()
+
+    sheet_rels = ET.fromstring(parts["xl/worksheets/_rels/sheet1.xml.rels"])
+    ET.SubElement(
+        sheet_rels,
+        f"{{{rel_pkg}}}Relationship",
+        {
+            "Id": "rIdThread",
+            "Type": "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment",
+            "Target": "../threadedComments/threadedComment1.xml",
+        },
+    )
+    parts["xl/worksheets/_rels/sheet1.xml.rels"] = ET.tostring(
+        sheet_rels, xml_declaration=True, encoding="UTF-8"
+    )
+
+    types = ET.fromstring(parts["[Content_Types].xml"])
+    if not any(el.get("PartName") == "/xl/sharedStrings.xml" for el in types):
+        ET.SubElement(
+            types,
+            f"{{{ct}}}Override",
+            {
+                "PartName": "/xl/sharedStrings.xml",
+                "ContentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml",
+            },
+        )
+    for part, ctype in (
+        ("/xl/persons/person.xml", "application/vnd.ms-excel.person+xml"),
+        (
+            "/xl/threadedComments/threadedComment1.xml",
+            "application/vnd.ms-excel.threadedcomments+xml",
+        ),
+    ):
+        ET.SubElement(types, f"{{{ct}}}Override", {"PartName": part, "ContentType": ctype})
+    parts["[Content_Types].xml"] = ET.tostring(types, xml_declaration=True, encoding="UTF-8")
+
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+
+
 def edge_pptx():
     """Title, nested bullets, table, picture, speaker notes, an empty slide, an empty box."""
     prs = Presentation()
@@ -311,5 +449,16 @@ if __name__ == "__main__":
     if "big" in sys.argv:
         big_pdf()
     else:
-        for make in (docx, pdf, layout_pdf, encrypted_pdf, edge_docx, notes_docx, edge_xlsx, edge_pptx):
+        for make in (
+            docx,
+            pdf,
+            layout_pdf,
+            tworows_pdf,
+            encrypted_pdf,
+            edge_docx,
+            notes_docx,
+            edge_xlsx,
+            shown_xlsx,
+            edge_pptx,
+        ):
             make()

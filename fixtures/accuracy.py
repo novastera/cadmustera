@@ -10,12 +10,12 @@ order     = longest common word sequence / reference words (reading order; short
 notes     = footnote, endnote and comment elements we emitted
 
 References: pdftotext (poppler or xpdf) for PDF; python-docx plus footnotes, endnotes
-and comments for DOCX; openpyxl plus cell comments and chart caches for XLSX;
-python-pptx plus slide comments and chart caches for PPTX; Microsoft Word, or
-antiword if Word is absent, for DOC. Drawing text is read once: Word also stores a
-VML fallback copy of each shape. They are other opinions, not ground truth: look at
-a low score before trusting it. XLS and PPT have no reference here and only show
-counts.
+and comments for DOCX; openpyxl plus cell comments, threaded comments and chart
+caches for XLSX; python-pptx plus slide comments and chart caches for PPTX;
+Microsoft Word, or antiword if Word is absent, for DOC. Drawing text is read once:
+Word also stores a VML fallback copy of each shape. They are other opinions, not
+ground truth: look at a low score before trusting it. XLS and PPT have no reference
+here and only show counts.
 """
 import json
 import os
@@ -164,10 +164,38 @@ def cell_text(v):
     return str(v)
 
 
+def xlsx_threaded(path):
+    """Threaded comments: who wrote each line, then the replies. The compatibility notice is not the text."""
+    persons = {}
+    for name in zip_names(path, "xl/persons/"):
+        root = zip_xml(path, name)
+        if root is None:
+            continue
+        for person in root:
+            pid, display = person.get("id"), person.get("displayName")
+            if pid and display:
+                persons[pid] = display
+    by_cell = {}
+    for name in zip_names(path, "xl/threadedComments/"):
+        root = zip_xml(path, name)
+        if root is None:
+            continue
+        for comment in root:
+            cell = (comment.get("ref") or "").upper()
+            text = "".join(t.text or "" for t in comment.iter() if t.tag.endswith("}text") or t.tag == "text")
+            if not cell or not text.strip():
+                continue
+            author = persons.get(comment.get("personId"), "")
+            line = f"{author}: {text.strip()}" if author else text.strip()
+            by_cell.setdefault(cell, []).append(line)
+    return {cell: "\n".join(lines) for cell, lines in by_cell.items()}
+
+
 def ref_xlsx(path):
     from openpyxl import load_workbook
     # read_only skips comments. Numbers are kept: they are document text.
     wb = load_workbook(path, data_only=True)
+    threaded = xlsx_threaded(path)
     out = []
     for ws in wb.worksheets:
         for row in ws.iter_rows():
@@ -175,8 +203,11 @@ def ref_xlsx(path):
                 t = cell_text(c.value)
                 if t:
                     out.append(t)
-                if c.comment and c.comment.text:
-                    # Extraction keeps the comment text on the cell, not the author.
+                thread = threaded.get(c.coordinate)
+                if thread:
+                    out.append(thread)
+                elif c.comment and c.comment.text:
+                    # Extraction keeps a legacy comment's text on the cell, not the author.
                     out.append(c.comment.text)
     # Chart numbers usually repeat the sheet; series names and titles do not.
     out += chart_cache(path, numbers=False)

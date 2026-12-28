@@ -9,7 +9,7 @@ homepage.workspace = true
 authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
-description = "Local-first document extraction: PDF and Office files to a structured AST, streamed with embedded images"
+description = "Local-first document extraction by Novastera (https://novastera.com): PDF and Office files to a structured AST, streamed with embedded images"
 readme = "../../README.md"
 
 [features]

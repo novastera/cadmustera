@@ -1,6 +1,6 @@
 # PDF Benchmarks
 
-Measured on 2026-12-26 with `unpdf` 0.65.0 on Windows 11, default `ExtractionOptions`.
+Measured on 2026-12-28 with `unpdf` 0.66.0 on Windows 11, default `ExtractionOptions`.
 
 ## Accuracy
 

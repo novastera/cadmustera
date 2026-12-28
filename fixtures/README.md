@@ -8,9 +8,11 @@ Used by `crates/cadmustera/tests/extraction.rs`, which compares most of them wit
 |---|---|
 | `images.docx`, `images.pdf` | the same image placed twice, a table |
 | `layout.pdf` | two staggered columns, hyphenation, list, ruled table, code, rotated text, running lines, a page without text |
+| `tworows.pdf` | two rows of a table without rules: each name keeps its figure |
 | `edge.docx` | tracked changes, style-based lists, eight scripts besides Latin and Hebrew, code, merged cells, an image in a cell, a comment |
 | `notes.docx` | header, footer, footnote, endnote and comment, each as its own element |
 | `edge.xlsx` | two sheets, non-Latin names, merged cells, a date, `\|` in text |
+| `shown.xlsx` | Japanese phonetic readings left out, a threaded comment, a comment whose runs split a word |
 | `edge.pptx` | nested bullets, speaker notes, table, picture, the same scripts, an empty slide, an empty text box |
 | `encrypted.pdf` | needs a password |
 
