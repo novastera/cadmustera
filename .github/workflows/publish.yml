@@ -6,6 +6,9 @@ name: Publish
 # Started by hand, it builds and tests the same, publishes nothing, and leaves the npm packages
 # as artifacts of the run.
 #
+# After `check` there are three lines, none of which waits for another: wasm, crate, react-native.
+# If one fails, the others are published all the same: "Re-run failed jobs" finishes the release.
+#
 # No tokens: crates.io and npm trust this file by its name and environment (trusted publishing).
 on:
   release:
@@ -33,7 +36,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
       - run: cargo test --locked --workspace --all-features
-      - run: cargo publish --locked --dry-run -p cadmustera
+
+  # --- wasm: npm @novastera-oss/wasm-cadmustera ---
 
   wasm:
     needs: check
@@ -61,35 +65,83 @@ jobs:
           path: bindings/javascript/*.tgz
           if-no-files-found: error
 
-  android:
+  publish-wasm:
+    if: github.event_name == 'release'
+    needs: wasm
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Without `registry-url`: it writes an empty token that blocks trusted publishing.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g npm@latest
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-wasm
+      # `0.2.0-beta.1` must not become what `npm install` gives everyone.
+      - run: |
+          case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
+          npm publish ./*.tgz --provenance --access public --tag "$tag"
+
+  # --- crate: crates.io cadmustera ---
+
+  crate:
     needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
-      - run: cargo install --locked cargo-ndk@4.1.2
-      - run: bindings/react-native/scripts/build-android.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: android
-          path: bindings/react-native/android/src/main
-          if-no-files-found: error
+      - run: cargo publish --locked --dry-run -p cadmustera
 
-  ios:
-    needs: check
-    runs-on: macos-latest
+  publish-crate:
+    if: github.event_name == 'release'
+    needs: crate
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
-      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
-      - run: bindings/react-native/scripts/build-ios.sh
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --locked -p cadmustera
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  # --- react-native: npm @novastera-oss/rn-cadmustera ---
+
+  native:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-latest
+            targets: aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+            output: bindings/react-native/android/src/main
+          - platform: ios
+            os: macos-latest
+            targets: aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+            output: bindings/react-native/ios/libs
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add ${{ matrix.targets }}
+      - if: matrix.platform == 'android'
+        run: cargo install --locked cargo-ndk@4.1.2
+      - run: bindings/react-native/scripts/build-${{ matrix.platform }}.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: ios
-          path: bindings/react-native/ios/libs
+          name: ${{ matrix.platform }}
+          path: ${{ matrix.output }}
           if-no-files-found: error
 
   react-native:
-    needs: [check, android, ios]
+    needs: [check, native]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -119,30 +171,9 @@ jobs:
           path: bindings/react-native/*.tgz
           if-no-files-found: error
 
-  # These wait for every build, so that a release is not left half done.
-  publish-crate:
+  publish-react-native:
     if: github.event_name == 'release'
-    needs: [wasm, react-native]
-    runs-on: ubuntu-latest
-    environment: production
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: rust-lang/crates-io-auth-action@v1
-        id: auth
-      - run: cargo publish --locked -p cadmustera
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-
-  publish-npm:
-    if: github.event_name == 'release'
-    needs: [wasm, react-native]
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [npm-wasm, npm-react-native]
+    needs: react-native
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -156,7 +187,7 @@ jobs:
       - run: npm install -g npm@latest
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ matrix.package }}
+          name: npm-react-native
       # `0.2.0-beta.1` must not become what `npm install` gives everyone.
       - run: |
           case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
