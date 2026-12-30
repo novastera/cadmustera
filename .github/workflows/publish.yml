@@ -1,10 +1,10 @@
 name: Publish
 
-# A published GitHub release `vX.Y.Z` sends the crate and both npm packages out. X.Y.Z has to be
-# the version in Cargo.toml; the npm packages take it from there.
+# A published GitHub release `X.Y.Z` (or `vX.Y.Z`) sends the crate and both npm packages out, with
+# that version. The one in Cargo.toml and package.json does not matter: it is replaced here.
 #
-# Started by hand, it builds and tests the same, publishes nothing, and leaves the npm packages
-# as artifacts of the run.
+# Started by hand, it builds and tests the same with the version in Cargo.toml, publishes nothing,
+# and leaves the npm packages as artifacts of the run.
 #
 # After `check` there are three lines, none of which waits for another: wasm, crate, react-native.
 # If one fails, the others are published all the same: "Re-run failed jobs" finishes the release.
@@ -27,12 +27,19 @@ jobs:
       - uses: actions/checkout@v7
       - id: version
         run: |
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "cadmustera").version')
-          if [ "$GITHUB_EVENT_NAME" = release ] && [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
-            echo "::error::The release is $GITHUB_REF_NAME, but Cargo.toml says $version"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "cadmustera").version')
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$version' is not a version like 1.2.3 or 1.2.3-beta.1"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: .github/scripts/set-version.sh "$VERSION"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
       - run: cargo test --locked --workspace --all-features
@@ -50,6 +57,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - run: ../../.github/scripts/set-version.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo install --locked wasm-pack@0.15.2
       - run: npm ci
@@ -94,11 +104,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: cargo publish --locked --dry-run -p cadmustera
+      - run: .github/scripts/set-version.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      # `--allow-dirty`: the version above is not committed.
+      - run: cargo publish --locked --allow-dirty --dry-run -p cadmustera
 
   publish-crate:
     if: github.event_name == 'release'
-    needs: crate
+    needs: [check, crate]
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -106,9 +120,12 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+      - run: .github/scripts/set-version.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
-      - run: cargo publish --locked -p cadmustera
+      - run: cargo publish --locked --allow-dirty -p cadmustera
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
@@ -130,6 +147,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - run: .github/scripts/set-version.sh "$VERSION"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
       - run: rustup target add ${{ matrix.targets }}
       - if: matrix.platform == 'android'
         run: cargo install --locked cargo-ndk@4.1.2
