@@ -37,7 +37,7 @@ PDF files rarely say what is a heading or a table. Heading levels come from font
 
 ## What is hidden
 
-Hidden sheets, slides, and text of Office files are read like the rest, with the warning `hidden_content` for their page. PDF text on layers that are switched off is left out, with the warning `pdf_hidden_layer`. A reader of the document sees neither, so check before showing hidden text or giving it to a model.
+Hidden sheets, slides, rows, columns, and text of Office files are read like the rest, with the warning `hidden_content` for their page. Its message says what is hidden, and how much. PDF text on layers that are switched off is left out, with the warning `pdf_hidden_layer`. A reader of the document sees neither, so check before showing hidden text or giving it to a model.
 
 ## Derived content
 

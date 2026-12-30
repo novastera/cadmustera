@@ -298,6 +298,20 @@ def shown_xlsx():
     _shown_xlsx_parts(path)
 
 
+def hidden_rows_xlsx():
+    """A sheet that is shown, with a hidden row and a hidden column."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Stock"
+    ws.append(["Item", "Cost", "Price"])
+    ws.append(["Bolt", 1, 2])
+    ws.append(["Nut", 3, 4])
+    ws.append(["Total", 4, 6])
+    ws.row_dimensions[3].hidden = True
+    ws.column_dimensions["B"].hidden = True
+    wb.save(OUT / "hidden_rows.xlsx")
+
+
 def _shown_xlsx_parts(path):
     """openpyxl writes neither phonetic readings nor threaded comments: add those parts."""
     main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -661,6 +675,7 @@ if __name__ == "__main__":
             notes_docx,
             edge_xlsx,
             shown_xlsx,
+            hidden_rows_xlsx,
             edge_pptx,
             elements_html,
             elements_odt,

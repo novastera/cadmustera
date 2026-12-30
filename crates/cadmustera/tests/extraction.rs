@@ -625,6 +625,31 @@ fn hidden_sheets_are_reported() {
     assert_eq!(warnings, [(Some(3), "hidden_content")]);
 }
 
+/// Hidden rows and columns are read, so that a sum still stands under what it sums.
+#[test]
+fn hidden_rows_and_columns_are_reported() {
+    assert_eq!(
+        markdown("hidden_rows.xlsx"),
+        "\
+## Stock
+
+| Item | Cost | Price |
+| --- | --- | --- |
+| Bolt | 1 | 2 |
+| Nut | 3 | 4 |
+| Total | 4 | 6 |
+"
+    );
+    let doc = document("hidden_rows.xlsx");
+    let warnings: Vec<_> = doc
+        .warnings
+        .iter()
+        .map(|w| (w.page, &*w.code, &*w.message))
+        .collect();
+    let message = "the document hides part of this (rows: 1, columns: 1)";
+    assert_eq!(warnings, [(Some(1), "hidden_content", message)]);
+}
+
 #[test]
 fn pptx_edge_cases() {
     assert_eq!(
@@ -716,7 +741,7 @@ fn odf_text_spreadsheet_and_slides_keep_their_elements() {
         odt.metadata.created_at.as_deref(),
         Some("2026-12-28T00:00:00")
     );
-    assert_eq!(odt.metadata.parser, "duke-odf");
+    assert_eq!(odt.metadata.parser, "extend-odf");
     let markers: Vec<_> = odt
         .elements
         .iter()

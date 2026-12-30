@@ -1,6 +1,6 @@
 # HTML and OpenDocument
 
-Measured on 2026-12-28 with `html5ever` 0.40.1 and `duke-odf` 0.4.0. Windows 11, Intel Core i5-13400F, 32 GB RAM, `rustc` 1.98.1, release build, one thread, default `ExtractionOptions`. The documents are built by `crates/cadmustera/tests/scale.rs`. Peak memory is the peak working set of that test process.
+Measured on 2026-12-28 with `html5ever` 0.40.1 and `duke-odf` 0.4.0 (the same code is now called `extend-odf`). Windows 11, Intel Core i5-13400F, 32 GB RAM, `rustc` 1.98.1, release build, one thread, default `ExtractionOptions`. The documents are built by `crates/cadmustera/tests/scale.rs`. Peak memory is the peak working set of that test process.
 
 ## Size
 

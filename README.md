@@ -50,7 +50,7 @@ let markdown = extraction.document.to_markdown();
 
 An extraction uses one CPU core unless `ExtractionOptions::threads` allows more (0 for all; `--threads` on the CLI). See [CPU cores](docs/architecture.md#cpu-cores) before raising it on a server.
 
-Features: `pdf` and `office` (both default) select the parsers; `cli` builds the `cadmustera` binary.
+Features: `pdf`, `office`, `html`, and `odf` (all default) select the parsers; `cli` builds the `cadmustera` binary.
 
 ## What You Get
 
@@ -128,7 +128,7 @@ cargo run -p cadmustera --features cli -- extract deck.pptx --format events   # 
 - **[iyulab/unpdf](https://github.com/iyulab/unpdf)** — PDF parsing, reading order, headings, lists, and tables
 - **[iyulab/undoc](https://github.com/iyulab/undoc)** — Microsoft Office (`DOCX`, `XLSX`, `PPTX`, `DOC`, `XLS`, `PPT`) extraction
 - **[servo/html5ever](https://github.com/servo/html5ever)** — HTML5 parsing
-- **[extend-hq/duke-office](https://github.com/extend-hq/duke-office)** — OpenDocument (`ODT`, `ODS`, `ODP`) reading (`duke-odf`)
+- **[extend-hq/office-kit](https://github.com/extend-hq/office-kit)** — OpenDocument (`ODT`, `ODS`, `ODP`) reading (`extend-odf`)
 - **[wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)** — Rust/WebAssembly interoperability
 
 ## About Novastera

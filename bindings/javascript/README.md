@@ -1,6 +1,6 @@
 # @novastera-oss/wasm-cadmustera
 
-[Cadmustera](https://github.com/novastera/cadmustera) for the browser: reads PDF and Office files, and returns Markdown, a structured document, and the images. Files stay in the browser: no server, no AI model.
+[Cadmustera](https://github.com/novastera/cadmustera) for the browser: reads PDF, Office, HTML, and OpenDocument files, and returns Markdown, a structured document, and the images. Files stay in the browser: no server, no AI model.
 
 Provided by [Novastera](https://novastera.com), as part of its open-source ecosystem.
 

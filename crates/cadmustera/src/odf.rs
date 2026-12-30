@@ -1,7 +1,7 @@
-//! OpenDocument parser (ODT, ODS, ODP, and flat XML) backed by `duke-odf`.
+//! OpenDocument parser (ODT, ODS, ODP, and flat XML) backed by `extend-odf`.
 //!
-//! `duke-odf` already returns paragraphs, lists, tables, slides, and drawings.
-//! This module maps those values onto the AST. No `duke-odf` type leaves here.
+//! `extend-odf` already returns paragraphs, lists, tables, slides, and drawings.
+//! This module maps those values onto the AST. No `extend-odf` type leaves here.
 
 use crate::assets::{build_embedded_asset, infer_image_dimensions};
 use crate::ast::{
@@ -11,14 +11,18 @@ use crate::ast::{
 };
 use crate::engine::{EngineError, ExtractionOptions, ParserAdapter, ParserCapabilities};
 use crate::events::{DocumentEvent, EventSink};
-use duke_odf::draw::{Shape, ShapeKind};
-use duke_odf::style::{ListLabel, Scope, StyleSheet};
-use duke_odf::text::{Block, Inline, List, Paragraph, Table as OdfTable};
-use duke_odf::{Body, OdfDocument, OdfError, OdfFamily, OdfKind};
+use extend_odf::draw::{Shape, ShapeKind};
+use extend_odf::style::{ListLabel, Scope, StyleSheet};
+use extend_odf::text::{Block, Inline, List, Paragraph, Table as OdfTable};
+use extend_odf::{Body, OdfDocument, OdfError, OdfFamily, OdfKind};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
-const ENGINE: &str = "duke-odf";
+const ENGINE: &str = "extend-odf";
+
+/// Most work that embedded objects may make for `extend-odf`, see [`check_objects`]. An
+/// ordinary formula in a flat file costs about 5 KB of it.
+const MAX_OBJECT_WORK: u64 = 64 << 20;
 
 /// Built-in OpenDocument parser.
 #[derive(Debug, Default, Clone)]
@@ -43,14 +47,15 @@ impl ParserAdapter for OdfAdapter {
         options: &ExtractionOptions,
         sink: &mut dyn EventSink,
     ) -> Result<(), EngineError> {
-        let limits = duke_odf::Limits {
+        let limits = extend_odf::Limits {
             max_input_bytes: usize_cap(options.limits.max_input_bytes),
             max_entry_bytes: usize_cap(options.limits.max_decompressed_bytes),
             max_total_uncompressed_bytes: usize_cap(options.limits.max_decompressed_bytes),
-            ..duke_odf::Limits::default()
+            ..extend_odf::Limits::default()
         };
+        check_package(&input, &limits)?;
         let parsed = OdfDocument::parse(&input, &limits).map_err(map_err)?;
-        let duke_odf::OdfDocument {
+        let extend_odf::OdfDocument {
             kind: odf_kind,
             metadata,
             styles,
@@ -121,7 +126,7 @@ impl ParserAdapter for OdfAdapter {
                 run.close()?;
             }
             Body::Pages(pages) => {
-                // duke-odf 0.4.0 collects presentation:notes children as shapes, but a
+                // extend-odf 0.4.0 collects presentation:notes children as shapes, but a
                 // notes page is a draw:page, so those frames never arrive. Read the
                 // notes text from content.xml until the library does.
                 let fallback_notes = slide_notes(&input, &limits);
@@ -237,7 +242,7 @@ struct Run<'a> {
     options: &'a ExtractionOptions,
     styles: &'a StyleSheet,
     binaries: &'a BTreeMap<String, Vec<u8>>,
-    objects: &'a BTreeMap<String, duke_odf::EmbeddedObject>,
+    objects: &'a BTreeMap<String, extend_odf::EmbeddedObject>,
     footers: &'a BTreeMap<String, String>,
     doc_id: DocumentId,
     container_id: ContainerId,
@@ -251,7 +256,7 @@ struct Run<'a> {
     last_heading: Option<ElementId>,
     embed_depth: u8,
     kind: ContainerKind,
-    limits: duke_odf::Limits,
+    limits: extend_odf::Limits,
 }
 
 impl Run<'_> {
@@ -282,7 +287,7 @@ impl Run<'_> {
         if mode == Mode::Notes {
             return self.flow(
                 ElementKind::SpeakerNotes,
-                duke_odf::text::plain_text(blocks),
+                extend_odf::text::plain_text(blocks),
             );
         }
         for block in blocks {
@@ -327,7 +332,7 @@ impl Run<'_> {
                 Extra::Note { label, blocks } => {
                     self.flow(
                         ElementKind::Note { label },
-                        duke_odf::text::plain_text(&blocks),
+                        extend_odf::text::plain_text(&blocks),
                     )?;
                 }
                 Extra::Shape(shape) => self.shape(&shape)?,
@@ -376,7 +381,7 @@ impl Run<'_> {
                     Extra::Note { label, blocks } => {
                         self.flow(
                             ElementKind::Note { label },
-                            duke_odf::text::plain_text(&blocks),
+                            extend_odf::text::plain_text(&blocks),
                         )?;
                     }
                 }
@@ -563,7 +568,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn chart(&mut self, chart: &duke_odf::chart::Chart) -> Result<(), EngineError> {
+    fn chart(&mut self, chart: &extend_odf::chart::Chart) -> Result<(), EngineError> {
         if let Some(title) = nonempty(chart.title.clone()) {
             self.flow(ElementKind::Heading { level: 2 }, title)?;
         }
@@ -652,6 +657,14 @@ impl Run<'_> {
         let Some(object) = self.objects.get(href) else {
             return Ok(());
         };
+        let parts = [&object.content, &object.styles];
+        if let Err(error) = parts
+            .into_iter()
+            .flatten()
+            .try_for_each(|x| check_objects(x))
+        {
+            return self.warn("odf_object_skipped", &error.to_string());
+        }
         self.embed_depth += 1;
         match object.document(&self.limits) {
             Ok(doc) => match doc.body {
@@ -814,7 +827,7 @@ fn inlines(items: &[Inline], out: &mut String, extra: &mut Vec<Extra>, notes: &m
             Inline::Annotation(note) => {
                 *notes += 1;
                 let label = format!("c{notes}");
-                let body = duke_odf::text::plain_text(&note.blocks);
+                let body = extend_odf::text::plain_text(&note.blocks);
                 let text = match note
                     .author
                     .as_deref()
@@ -843,7 +856,7 @@ fn heading_level(paragraph: &Paragraph) -> Option<u8> {
     if let Some(level) = paragraph.outline_level {
         return Some(level.clamp(1, 6));
     }
-    let name = duke_odf::decode_style_name(paragraph.style.as_deref()?);
+    let name = extend_odf::decode_style_name(paragraph.style.as_deref()?);
     name.strip_prefix("Heading ")
         .and_then(|n| n.parse().ok())
         .map(|n: u8| n.clamp(1, 6))
@@ -853,11 +866,11 @@ fn is_preformatted(style: &Option<String>) -> bool {
     let Some(style) = style.as_deref() else {
         return false;
     };
-    let name = duke_odf::decode_style_name(style).to_ascii_lowercase();
+    let name = extend_odf::decode_style_name(style).to_ascii_lowercase();
     name.contains("preformatted") || name.contains("source text")
 }
 
-fn list_style<'a>(styles: &'a StyleSheet, name: &str) -> Option<&'a duke_odf::style::ListStyle> {
+fn list_style<'a>(styles: &'a StyleSheet, name: &str) -> Option<&'a extend_odf::style::ListStyle> {
     styles
         .list_style(Scope::Content, name)
         .or_else(|| styles.list_style(Scope::Styles, name))
@@ -946,8 +959,8 @@ fn roman(number: u32, upper: bool) -> String {
     if upper { out.to_ascii_uppercase() } else { out }
 }
 
-fn cell_text(cell: &duke_odf::text::TableCell) -> String {
-    let text = duke_odf::text::plain_text(&cell.blocks);
+fn cell_text(cell: &extend_odf::text::TableCell) -> String {
+    let text = extend_odf::text::plain_text(&cell.blocks);
     let text = text.trim();
     if !text.is_empty() {
         return text.to_owned();
@@ -955,9 +968,90 @@ fn cell_text(cell: &duke_odf::text::TableCell) -> String {
     cell.value.clone().unwrap_or_default()
 }
 
+/// [`check_objects`] for the parts of a file that can hold objects. A file that cannot be
+/// read passes: the parser says what is wrong with it.
+fn check_package(bytes: &[u8], limits: &extend_odf::Limits) -> Result<(), EngineError> {
+    let Ok(package) = extend_odf::OdfPackage::open(bytes, limits) else {
+        return Ok(());
+    };
+    if let Some(flat) = package.flat_xml() {
+        return check_objects(flat);
+    }
+    for part in ["content.xml", "styles.xml"] {
+        if let Ok(Some(xml)) = package.xml(part) {
+            check_objects(&xml)?;
+        }
+    }
+    Ok(())
+}
+
+/// Refuses XML whose embedded objects take too much to cut out. For each formula or document
+/// inside another one, `extend-odf` 0.4.0 reads the start tags of all elements around it again
+/// and copies their namespaces, so 600 KB with a long namespace took 1.5 GB of memory. The
+/// work is counted in bytes of those start tags.
+fn check_objects(xml: &str) -> Result<(), EngineError> {
+    // Work of the open elements, each with those around it.
+    let mut open: Vec<u64> = Vec::new();
+    let mut total = 0u64;
+    let mut rest = xml;
+    while let Some(at) = rest.find('<') {
+        rest = &rest[at..];
+        let skipped = [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>")]
+            .into_iter()
+            .find(|(start, _)| rest.starts_with(start));
+        if let Some((start, end)) = skipped {
+            let Some(length) = rest[start.len()..].find(end) else {
+                break;
+            };
+            rest = &rest[start.len() + length + end.len()..];
+            continue;
+        }
+        let Some(length) = tag_length(rest) else {
+            break;
+        };
+        let tag = &rest[1..length - 1];
+        rest = &rest[length..];
+        if tag.starts_with('/') {
+            open.pop();
+            continue;
+        }
+        let around = open.last().copied().unwrap_or(0);
+        let work = around.saturating_add(length as u64);
+        let name = tag
+            .split(|c: char| c.is_ascii_whitespace() || c == '/')
+            .next()
+            .unwrap_or_default();
+        if matches!(name.rsplit(':').next(), Some("math" | "document")) {
+            total = total.saturating_add(work);
+            if total > MAX_OBJECT_WORK {
+                return Err(map_err(OdfError::Limit("embedded objects".into())));
+            }
+        }
+        if !tag.ends_with('/') {
+            open.push(work);
+        }
+    }
+    Ok(())
+}
+
+/// Bytes of the tag that `xml` starts with. `None` if it does not end.
+fn tag_length(xml: &str) -> Option<usize> {
+    let mut quote = None;
+    for (at, byte) in xml.bytes().enumerate() {
+        match (quote, byte) {
+            (Some(open), _) if open == byte => quote = None,
+            (Some(_), _) => {}
+            (None, b'"' | b'\'') => quote = Some(byte),
+            (None, b'>') => return Some(at + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Notes text of each slide, in slide order. Empty when the slide has none.
-fn slide_notes(bytes: &[u8], limits: &duke_odf::Limits) -> Vec<String> {
-    let Ok(package) = duke_odf::OdfPackage::open(bytes, limits) else {
+fn slide_notes(bytes: &[u8], limits: &extend_odf::Limits) -> Vec<String> {
+    let Ok(package) = extend_odf::OdfPackage::open(bytes, limits) else {
         return Vec::new();
     };
     let xml = if let Some(flat) = package.flat_xml() {

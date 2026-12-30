@@ -17,7 +17,7 @@ default = ["pdf", "office", "html", "odf"]
 pdf = ["dep:unpdf", "dep:flate2", "dep:unicode-normalization"]
 office = ["dep:undoc"]
 html = ["dep:html5ever"]
-odf = ["dep:duke-odf"]
+odf = ["dep:extend-odf"]
 cli = ["dep:clap", "pdf", "office", "html", "odf"]
 
 [dependencies]
@@ -30,7 +30,7 @@ flate2 = { workspace = true, optional = true }
 unpdf = { workspace = true, optional = true }
 undoc = { workspace = true, optional = true }
 html5ever = { workspace = true, optional = true }
-duke-odf = { workspace = true, optional = true }
+extend-odf = { workspace = true, optional = true }
 unicode-normalization = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 

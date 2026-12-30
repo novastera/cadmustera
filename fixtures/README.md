@@ -13,6 +13,7 @@ Used by `crates/cadmustera/tests/extraction.rs`, which compares most of them wit
 | `notes.docx` | header, footer, footnote, endnote and comment, each as its own element |
 | `edge.xlsx` | two sheets, non-Latin names, merged cells, a date, `\|` in text |
 | `shown.xlsx` | Japanese phonetic readings left out, a threaded comment, a comment whose runs split a word |
+| `hidden_rows.xlsx` | a hidden row and a hidden column, read and reported |
 | `edge.pptx` | nested bullets, speaker notes, table, picture, the same scripts, an empty slide, an empty text box |
 | `encrypted.pdf` | needs a password |
 | `elements.html` | heading, list, table, code, header, footer, embedded image, an image that is not fetched |

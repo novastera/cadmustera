@@ -1,7 +1,7 @@
 {
   "name": "@novastera-oss/rn-cadmustera",
   "version": "0.1.0",
-  "description": "Cadmustera document extraction for React Native and Expo (TurboModule): PDF and Office files to Markdown and a structured AST, on the device. Provided by Novastera, as part of its open-source ecosystem.",
+  "description": "Cadmustera document extraction for React Native and Expo (TurboModule): PDF, Office, HTML, and OpenDocument files to Markdown and a structured AST, on the device. Provided by Novastera, as part of its open-source ecosystem.",
   "license": "Apache-2.0",
   "author": "Novastera (https://novastera.com)",
   "homepage": "https://novastera.com/resources",
@@ -20,6 +20,8 @@
     "pdf",
     "docx",
     "office",
+    "html",
+    "opendocument",
     "markdown",
     "novastera"
   ],

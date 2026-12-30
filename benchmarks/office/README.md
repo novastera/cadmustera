@@ -1,6 +1,6 @@
 # Office Benchmarks
 
-Measured on 2026-12-28 with `undoc` 0.38.1 on Windows 11, default `ExtractionOptions`. 1 is best.
+Measured on 2026-12-30 with `undoc` 0.40.0 on macOS (Apple M1 Pro), default `ExtractionOptions`. 1 is best. The DOC scores are from 2026-12-28 with `undoc` 0.38.1 on Windows, where Microsoft Word is the reference; 0.40.0 extracts the same text from these files.
 
 ## Accuracy
 

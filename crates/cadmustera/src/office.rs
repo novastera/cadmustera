@@ -116,13 +116,7 @@ impl ParserAdapter for UndocAdapter {
             if !hidden.is_empty() {
                 run.sink.event(DocumentEvent::Warning(ExtractionWarning {
                     code: "hidden_content".into(),
-                    message: match hidden.sections {
-                        0 => format!(
-                            "holds {} characters and {} images that the document hides",
-                            hidden.characters, hidden.images
-                        ),
-                        _ => "the document hides this sheet or slide".into(),
-                    },
+                    message: hidden_message(&hidden),
                     page: Some(run.number),
                 }))?;
             }
@@ -208,6 +202,25 @@ impl ParserAdapter for UndocAdapter {
         }
         run.sink.event(DocumentEvent::Completed)
     }
+}
+
+/// Says what a sheet, slide, or section hides, all of which is extracted.
+fn hidden_message(hidden: &undoc::model::HiddenContent) -> String {
+    if hidden.sections > 0 {
+        return "the document hides this sheet or slide".into();
+    }
+    let parts: Vec<String> = [
+        (hidden.characters, "characters"),
+        (hidden.images, "images"),
+        (hidden.rows, "rows"),
+        (hidden.filtered_rows, "filtered rows"),
+        (hidden.columns, "columns"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, what)| format!("{what}: {count}"))
+    .collect();
+    format!("the document hides part of this ({})", parts.join(", "))
 }
 
 /// Text of a paragraph as the document reads now: without tracked deletions, and

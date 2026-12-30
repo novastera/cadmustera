@@ -380,10 +380,49 @@ fn odf_expansion_stays_capped() {
     });
     match err {
         EngineError::ParseError { engine, message } => {
-            assert_eq!(engine, "duke-odf");
+            assert_eq!(engine, "extend-odf");
             assert!(message.contains("limit"), "{message}");
         }
         other => panic!("expected a limit error, got {other:?}"),
+    }
+}
+
+/// Objects are cut out of the XML around them, which costs time and memory for each one.
+/// See `check_objects` in `odf.rs`.
+#[test]
+fn odf_embedded_objects_stay_bounded() {
+    const FORMULA: &str = r#"<text:p><draw:frame><draw:object><math:math xmlns:math="http://www.w3.org/1998/Math/MathML"><math:mi>x</math:mi></math:math></draw:object></draw:frame></text:p>"#;
+    let mime = "application/vnd.oasis.opendocument.text";
+    let attributes =
+        |count: usize| -> String { (0..count).map(|i| format!(" a{i}=\"x\"")).collect() };
+    let nested = |attributes: &str, depth: usize, formulas: usize| {
+        let open = format!("<text:section{attributes}>").repeat(depth);
+        let body = open + &FORMULA.repeat(formulas) + &"</text:section>".repeat(depth);
+        package(mime, &content("text", &body))
+    };
+
+    let ordinary = within(Duration::from_secs(2), "odf formulas", || {
+        extract(&nested(&attributes(40), 1, 2_000), &named("formulas.odt")).unwrap()
+    });
+    let is_formula = |text: &str| text.contains("<math:mi>x</math:mi>");
+    let formulas = ordinary.elements.iter().filter(|e| is_formula(&e.text));
+    assert_eq!(formulas.count(), 2_000);
+
+    // Quadratic before quick-xml 0.41 (RUSTSEC-2026-0194).
+    let crowded = within(Duration::from_secs(1), "odf attributes", || {
+        extract(&nested(&attributes(40_000), 1, 1), &named("crowded.odt")).unwrap()
+    });
+    assert!(crowded.elements.iter().any(|e| is_formula(&e.text)));
+
+    let namespace = format!(" xmlns:z=\"{}\"", "u".repeat(500_000));
+    for (label, file) in [
+        ("odf nested attributes", nested(&attributes(250), 40, 1_000)),
+        ("odf long namespace", nested(&namespace, 1, 1_000)),
+    ] {
+        let error = within(Duration::from_secs(1), label, || {
+            extract(&file, &named("objects.odt")).unwrap_err()
+        });
+        assert!(error.to_string().contains("embedded objects"), "{error}");
     }
 }
 

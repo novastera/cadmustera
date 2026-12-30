@@ -1,6 +1,6 @@
 # @novastera-oss/rn-cadmustera
 
-[Cadmustera](../../README.md) for React Native and Expo: reads PDF and Office files on the device, and returns Markdown, a structured document, and the images. No network, no AI model.
+[Cadmustera](../../README.md) for React Native and Expo: reads PDF, Office, HTML, and OpenDocument files on the device, and returns Markdown, a structured document, and the images. No network, no AI model.
 
 Provided by [Novastera](https://novastera.com), as part of its open-source ecosystem.
 

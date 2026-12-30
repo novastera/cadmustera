@@ -1,7 +1,7 @@
 {
   "name": "@novastera-oss/wasm-cadmustera",
   "version": "0.1.0",
-  "description": "Cadmustera document extraction for the browser (WebAssembly, Web Worker): PDF and Office files to Markdown and a structured AST, without a server. Provided by Novastera, as part of its open-source ecosystem.",
+  "description": "Cadmustera document extraction for the browser (WebAssembly, Web Worker): PDF, Office, HTML, and OpenDocument files to Markdown and a structured AST, without a server. Provided by Novastera, as part of its open-source ecosystem.",
   "license": "Apache-2.0",
   "author": "Novastera (https://novastera.com)",
   "homepage": "https://novastera.com/resources",
@@ -18,6 +18,8 @@
     "pdf",
     "docx",
     "office",
+    "html",
+    "opendocument",
     "markdown",
     "novastera"
   ],
