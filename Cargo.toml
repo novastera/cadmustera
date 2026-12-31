@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
@@ -18,7 +18,7 @@ keywords = ["document", "pdf", "office", "rag", "ai"]
 categories = ["parsing", "text-processing"]
 
 [workspace.dependencies]
-cadmustera = { path = "crates/cadmustera", version = "0.1.0" }
+cadmustera = { path = "crates/cadmustera", version = "0.1.2" }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0.157"
@@ -34,7 +34,7 @@ console_error_panic_hook = "0.1"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 unicode-normalization = "0.1"
 # Not its default features: `ai` brings a network client.
-unpdf = { version = "0.67.0", default-features = false, features = ["fast-parse"] }
+unpdf = { version = "0.69.1", default-features = false, features = ["fast-parse"] }
 undoc = { version = "0.40.0", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages", "refine"] }
 # HTML5 tree builder. Our module turns that tree into the AST; `markup5ever_rcdom` is not used.
 html5ever = "0.40.1"

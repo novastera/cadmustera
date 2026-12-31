@@ -479,6 +479,29 @@ Lock the gate at six. Lock the gate at six. Lock the gate at six. Lock the gate 
     );
 }
 
+/// The parser leaves these numbers out; far from the edge they are footers all the same.
+#[test]
+fn page_numbers_under_short_text_are_footers() {
+    let doc = document("short_pages.pdf");
+    let sentence = "The report speaks about the sales of the year and about what they cost.";
+    let seen: Vec<_> = doc
+        .elements
+        .iter()
+        .map(|e| (e.page_number, kind_name(&e.kind), e.text.clone()))
+        .collect();
+    let expected: Vec<_> = (1..=3)
+        .flat_map(|page| {
+            let text = vec![sentence; 11 + page as usize].join(" ");
+            let number = format!("F-{}", 40 + page);
+            [
+                (page, "paragraph".to_owned(), text),
+                (page, "footer".to_owned(), number),
+            ]
+        })
+        .collect();
+    assert_eq!(seen, expected);
+}
+
 /// Tracked changes, style-based lists, right-to-left text, merged cells, an image in a cell.
 #[test]
 fn docx_edge_cases() {

@@ -254,6 +254,11 @@ fn running_key(line: &str) -> String {
         .join(" ")
 }
 
+/// `12`, `F-12`, `xii`, `- 12 -`, `Page 12`: a number and hardly anything else.
+fn is_page_number(line: &str) -> bool {
+    line.split_whitespace().count() <= 3 && running_key(line).contains('#')
+}
+
 fn is_edge(r: &Rect, page: &PageBox) -> bool {
     let margin = 0.12 * page.height();
     r.y0 > page.ury - margin || r.y1 < page.lly + margin
@@ -501,11 +506,15 @@ impl Run<'_> {
             );
         }
 
-        // Lines at the edges that belong to nothing are page numbers.
+        // Lines at the edges that belong to nothing are page numbers. Where the text ends early,
+        // the number stands right under it, far from the edge, and `unpdf` leaves it out.
+        let last_row = lines.iter().map(|l| l.row).max();
         let (mut headers, mut footers) = (Vec::new(), Vec::new());
         for (i, line) in lines.iter().enumerate() {
-            if running[i] || of_line[i].is_none() && is_edge(&line.rect, visible) {
-                let is_top = line.rect.y0 > (visible.lly + visible.ury) / 2.0;
+            let at_edge = is_edge(&line.rect, visible);
+            let is_last = Some(line.row) == last_row && is_page_number(&line.text);
+            if running[i] || of_line[i].is_none() && (at_edge || is_last) {
+                let is_top = at_edge && line.rect.y0 > (visible.lly + visible.ury) / 2.0;
                 if is_top { &mut headers } else { &mut footers }.push(line);
             }
         }
@@ -1213,6 +1222,12 @@ mod tests {
         );
         assert_eq!(running_key("xii PREFACE"), running_key("v PREFACE"));
         assert_ne!(running_key("Chapter one"), running_key("Chapter two"));
+        assert!(
+            ["12", "F-12", "xii", "- 12 -", "Page 12"]
+                .iter()
+                .all(|l| is_page_number(l))
+        );
+        assert!(!is_page_number("the end") && !is_page_number("sold 12 of them"));
     }
 
     #[test]

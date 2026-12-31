@@ -122,7 +122,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "cadmustera"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "clap",
  "extend-odf",
@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "cadmustera-ffi"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "cadmustera",
  "serde",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "cadmustera-wasm"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "cadmustera",
  "console_error_panic_hook",
@@ -1184,9 +1184,9 @@ dependencies = [
 
 [[package]]
 name = "unpdf"
-version = "0.67.0"
+version = "0.69.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e36c746aafb1c1a900cdd889c95631e342533964518f42df246296653985ce92"
+checksum = "7d43cd0d01ef41c7f718f7a826acd3240b108695fec84e4c6dee897ab2ebcc3f"
 dependencies = [
  "aes",
  "cbc",

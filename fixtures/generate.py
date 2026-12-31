@@ -145,6 +145,18 @@ def tworows_pdf():
     c.save()
 
 
+def short_pages_pdf():
+    """Pages whose text ends early, with the page number right under it, far from the edge."""
+    c = canvas.Canvas(str(OUT / "short_pages.pdf"), pagesize=A4)
+    for page in range(3):
+        c.setFont("Helvetica", 11)
+        for i in range(12 + page):
+            c.drawString(72, 760 - i * 14, "The report speaks about the sales of the year and about what they cost.")
+        c.drawCentredString(297, 732 - (12 + page) * 14, f"F-{41 + page}")
+        c.showPage()
+    c.save()
+
+
 def encrypted_pdf():
     c = canvas.Canvas(str(OUT / "encrypted.pdf"), encrypt="secret")
     c.drawString(72, 700, "Needs a password")
@@ -670,6 +682,7 @@ if __name__ == "__main__":
             pdf,
             layout_pdf,
             tworows_pdf,
+            short_pages_pdf,
             encrypted_pdf,
             edge_docx,
             notes_docx,
